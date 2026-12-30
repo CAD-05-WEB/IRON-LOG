@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Iron Log">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<title>Iron Log: phone test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#E8ECE6;--card:#FAFBF8;--ink:#121915;--muted:#56615A;--line:#CBD2C8;--accent:#1D4ED8;--go:#1C8446;--red:#CC2E26}
+@media (prefers-color-scheme:dark){:root{--bg:#0D110F;--card:#151B17;--ink:#E6EBE7;--muted:#929E96;--line:#2A332D;--accent:#7393FF;--go:#3DBB6E;--red:#FF6B63}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif;
+  padding:calc(12px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+main{max-width:520px;margin:0 auto;display:grid;gap:10px}
+h1{font-size:1.5rem;margin:4px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.head{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.st{font-weight:700;white-space:nowrap}.pass{color:var(--go)}.fail{color:var(--red)}.wait{color:var(--muted)}
+p{margin:0;color:var(--muted);font-size:.9rem}
+button,textarea{font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{min-height:48px;padding:8px 14px;font-weight:600}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+textarea{width:100%;padding:8px;min-height:84px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+</style>
+</head>
+<body>
+<main>
+  <h1>Iron Log: phone test</h1>
+  <p id="env"></p>
+
+  <section class="card"><div class="head"><span>1. Opened from Home Screen</span><span class="st" id="s-installed"></span></div>
+    <p>Safari Share button, then Add to Home Screen. Do every test from that icon.</p></section>
+
+  <section class="card"><div class="head"><span>2. Connect to your Sheet</span><span class="st" id="s-post"></span></div>
+    <p>Paste the web app address and your keys, all together.</p>
+    <textarea id="code" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Address and keys"></textarea>
+    <button class="primary" id="connect">Connect</button><p id="postMsg"></p></section>
+
+  <section class="card"><div class="head"><span>3. Data kept after closing</span><span class="st" id="s-kept"></span></div>
+    <p>Swipe the app away, then open it again. Repeat once after restarting the phone.</p><p id="keptMsg"></p></section>
+
+  <section class="card"><div class="head"><span>4. Opens in airplane mode</span><span class="st" id="s-offline"></span></div>
+    <p>Turn on airplane mode (Wi-Fi off too), swipe the app away, open it again.</p></section>
+
+  <section class="card"><div class="head"><span>5. Screen stays on</span><span class="st" id="s-wake"></span></div>
+    <p>Set Auto-Lock to 1 Minute first. Tap, then do not touch the phone for 90 seconds.</p>
+    <button id="wake">Start 90 second test</button></section>
+
+  <section class="card"><div class="head"><span>6. Rest timer beep</span><span class="st" id="s-beep"></span></div>
+    <button id="beep">Play beep</button>
+    <div class="row"><button id="beepYes">I heard it</button><button id="beepNo">Silent</button></div></section>
+
+  <section class="card"><div class="head"><span>7. Save a backup file</span><span class="st" id="s-share"></span></div>
+    <p>Tap, then choose Save to Files.</p><button id="share">Share a test file</button><p id="shareMsg"></p></section>
+
+  <section class="card"><button class="primary" id="send">Send results to my Sheet</button><p id="sendMsg"></p></section>
+</main>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'ironlog.p0';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+state.device = state.device || 'dev' + Math.random().toString(36).slice(2, 8);
+state.results = state.results || {};
+state.sends = state.sends || 0;
+
+const R = state.results;
+const NAMES = ['installed', 'post', 'kept', 'offline', 'wake', 'beep', 'share'];
+function paint() {
+  for (const n of NAMES) {
+    const el = $('s-' + n), r = R[n];
+    el.textContent = r ? (r.ok ? 'Passed' : 'Failed') : 'Not tested';
+    el.className = 'st ' + (r ? (r.ok ? 'pass' : 'fail') : 'wait');
+  }
+}
+function result(name, ok, note) {
+  // A pass is kept: a later online start must not undo the airplane mode pass.
+  if (R[name] && R[name].ok && !ok && (name === 'offline' || name === 'kept')) return;
+  R[name] = {ok, note: note || '', at: new Date().toISOString()};
+  save(); paint();
+}
+
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+$('env').textContent = (standalone ? 'Home Screen app' : 'Browser tab') + ' · ' + (navigator.onLine ? 'online' : 'offline');
+result('installed', standalone, standalone ? '' : 'running in a browser tab');
+
+// Offline: the page itself came from the saved copy.
+if (!navigator.onLine && navigator.serviceWorker && navigator.serviceWorker.controller) result('offline', true);
+
+// Kept: a marker written by an earlier launch is found in both kinds of storage.
+const idb = () => new Promise((res, rej) => {
+  const q = indexedDB.open(KEY, 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('kv');
+  q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+});
+const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+(async () => {
+  try {
+    const db = await idb();
+    const store = mode => db.transaction('kv', mode).objectStore('kv');
+    const old = await req(store('readonly').get('marker'));
+    const newLaunch = !sessionStorage.getItem(KEY);
+    sessionStorage.setItem(KEY, '1');
+    const persisted = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : null;
+    if (old && newLaunch) {
+      const both = state.marker === old;
+      result('kept', both, 'marker from ' + old + ', persistent: ' + persisted);
+      $('keptMsg').textContent = 'Found data saved ' + new Date(old).toLocaleString();
+    } else if (!old) {
+      const now = new Date().toISOString();
+      await req(store('readwrite').put(now, 'marker'));
+      state.marker = now; save();
+      $('keptMsg').textContent = 'Saved a marker. Close the app and open it again.';
+    }
+  } catch (e) { result('kept', false, String(e && e.message || e)); }
+})();
+
+// Connect and send.
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+async function call(body) {
+  const res = await fetch(state.url, {method: 'POST', redirect: 'follow', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+    body: JSON.stringify({v: 1, k: state.key, ...body})});
+  return res.json();
+}
+$('connect').onclick = async () => {
+  const text = $('code').value;
+  const url = (text.match(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/) || [])[0]
+    || (LOCAL ? (text.match(/http:\/\/(127\.0\.0\.1|localhost):\d+\/api/) || [])[0] : null);
+  const key = (text.match(/ilm-[0-9a-f]{64}/) || [])[0];
+  if (!url || !key) { $('postMsg').textContent = !url ? 'No web app address found. It ends with /exec.' : 'No main key found. It starts with ilm-.'; return; }
+  state.url = url; state.key = key; $('postMsg').textContent = 'Connecting...';
+  try {
+    const r = await call({op: 'ping'});
+    result('post', !!r.ok, r.ok ? r.version : r.error);
+    $('postMsg').textContent = r.ok ? 'Connected. Server version ' + r.version : 'Refused: ' + r.error;
+    if (r.ok) { $('code').value = ''; save(); }
+  } catch (e) {
+    result('post', false, String(e && e.message || e));
+    $('postMsg').textContent = 'Could not reach it. Check the address, and that access is "Anyone".';
+  }
+};
+
+async function send() {
+  if (!state.url || !state.key) { $('sendMsg').textContent = 'Connect first (step 2). Results stay saved on the phone.'; return; }
+  $('sendMsg').textContent = 'Sending...';
+  state.sends++; save();
+  try {
+    const r = await call({op: 'report', id: state.device + '-' + Date.now().toString(36),
+      results: {...R, ua: navigator.userAgent, screen: screen.width + 'x' + screen.height}});
+    $('sendMsg').textContent = r.ok ? 'Sent ' + new Date().toLocaleTimeString() : 'Refused: ' + r.error;
+  } catch (e) { $('sendMsg').textContent = 'Not sent (offline?). Try again when online.'; }
+}
+$('send').onclick = send;
+
+// Screen stays on.
+$('wake').onclick = async () => {
+  if (!navigator.wakeLock) { result('wake', false, 'not supported'); return; }
+  let lock, done = false, left = 90;
+  try { lock = await navigator.wakeLock.request('screen'); } catch (e) { result('wake', false, String(e.message || e)); return; }
+  const btn = $('wake'); btn.disabled = true;
+  const end = (ok, note) => {
+    if (done) return; done = true; clearInterval(timer); document.removeEventListener('visibilitychange', hidden);
+    lock.release().catch(() => {}); btn.disabled = false; btn.textContent = 'Start 90 second test'; result('wake', ok, note);
+  };
+  const hidden = () => { if (document.visibilityState !== 'visible') end(false, 'screen went off with ' + left + ' s left'); };
+  document.addEventListener('visibilitychange', hidden);
+  const started = Date.now();
+  const timer = setInterval(() => {
+    left = Math.max(0, 90 - Math.round((Date.now() - started) / 1000));
+    btn.textContent = left + ' s left, do not touch';
+    if (!left) end(true);
+  }, 500);
+};
+
+// Beep, the same way the workout timer makes it.
+let actx;
+$('beep').onclick = () => {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  actx.resume();
+  [0, .22, .44].forEach((d, i) => {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + d;
+    o.frequency.value = i === 2 ? 1320 : 880; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.3, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .18);
+    o.start(t); o.stop(t + .2);
+  });
+};
+$('beepYes').onclick = () => result('beep', true);
+$('beepNo').onclick = () => result('beep', false, 'not heard');
+
+// Share a file.
+$('share').onclick = async () => {
+  const make = (name, type) => new File(['{"test":true}'], name, {type});
+  const file = [make('ironlog-test.json', 'application/json'), make('ironlog-test.txt', 'text/plain')]
+    .find(f => navigator.canShare && navigator.canShare({files: [f]}));
+  if (!file) { result('share', false, 'file sharing not supported'); return; }
+  try { await navigator.share({files: [file]}); result('share', true, file.name); $('shareMsg').textContent = 'Shared ' + file.name; }
+  catch (e) { if (e.name !== 'AbortError') result('share', false, String(e.message || e)); }
+};
+
+paint();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => { $('env').textContent += ' · offline copy failed: ' + e.message; });
+})();
+</script>
+</body>
+</html>
