@@ -461,6 +461,26 @@ table.sum{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-nume
 ul,ol{padding-left:20px;margin:0}
 input[type="date"],input[type="datetime-local"]{min-width:0;max-width:100%}
 .seg button{min-width:40px;min-height:36px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal > *{min-height:40px;display:grid;place-items:center;border-radius:8px;font:inherit;border:1px solid transparent}
+.cal .ch{min-height:0;font-size:.75rem;color:var(--muted)}
+.cal button.on{background:var(--accent);color:#fff;cursor:pointer}
+.cal .now{border-color:var(--accent)}
+.row.between{justify-content:space-between;align-items:center}
+.bodymap{width:100%;max-width:320px;margin:0 auto;display:block}
+.bodymap .bo{fill:var(--surface-2)}
+.bodymap .off{fill:var(--line)}
+.bodymap .hit{fill:var(--accent)}
+.bodymap text{fill:var(--muted);font-size:10px;text-anchor:middle}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pair figure{margin:0;text-align:center;font-size:.8rem}
+.pair img,.photo{width:100%;border-radius:8px;display:block}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.thumbs button{padding:0;border:0;background:none;color:inherit;font-size:.75rem;cursor:pointer;min-height:44px}
+.thumbs img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block}
+ol.plain{list-style:none;padding:0;margin:0}
+ol.plain li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.textlinks{display:flex;gap:4px;flex-wrap:wrap}
 
 [hidden]{display:none !important}
 </style>
@@ -1245,6 +1265,124 @@ function review(cur, prev, targets, goal, plateaus) {
   return {better, worse, same, actions:actions.slice(0, 3), keep:better.length ? 'Keep doing what moved: ' + better[0].split(':')[0].toLowerCase() + '.' : null};
 }
 
+// Training rules with no screen or network: session length, short sessions, technique cues, what a weight means.
+
+const SET_SECONDS = 45, SETUP_SECONDS = 90, WARMUP_SECONDS = 300, REST_FALLBACK = 90;
+
+// Supersets share one rest, so each member gets its share of it.
+function estimateMinutes(list, rest) {
+  if (!list || !list.length) return 0;
+  const size = {};
+  for (const x of list) if (x.sg) size[x.sg] = (size[x.sg] || 0) + 1;
+  const pause = x => (x.rest !== null && x.rest !== undefined ? x.rest : (rest !== null && rest !== undefined ? rest : REST_FALLBACK)) / (x.sg ? size[x.sg] : 1);
+  const secs = list.reduce((a, x) => a + SETUP_SECONDS + x.sets * (SET_SECONDS + pause(x)), WARMUP_SECONDS);
+  return Math.max(5, Math.round(secs / 300) * 5);
+}
+
+// Trims a routine to fit. The first two movements are the main ones, so they are cut last.
+// Order: extra sets on later exercises, then later exercises, then sets on the main two.
+function shortSession(list, minutes, rest) {
+  const out = list.map(x => ({...x})), cut = [], fits = () => estimateMinutes(out, rest) <= minutes;
+  const trim = (from, floor) => {
+    let changed = true;
+    while (!fits() && changed) {
+      changed = false;
+      for (let i = out.length - 1; i >= from && !fits(); i--) if (out[i].sets > floor) { out[i].sets--; changed = true; }
+    }
+  };
+  trim(2, 3);
+  trim(2, 2);
+  while (!fits() && out.length > 3) cut.push(out.pop().exId);
+  trim(0, 3);
+  while (!fits() && out.length > 2) cut.push(out.pop().exId);
+  trim(0, 2);
+  const before = list.reduce((a, x) => a + x.sets, 0), after = out.reduce((a, x) => a + x.sets, 0);
+  return {exercises:out, cut:cut.reverse(), setsCut:before - after, minutes:estimateMinutes(out, rest)};
+}
+
+// ---------- what the number in the weight box means ----------
+const LOADS = {total:'total weight', hand:'each hand', side:'each side', stack:'the number on the stack', added:'added to bodyweight'};
+const ONE_WEIGHT = ['goblet', 'dbohext', 'dbhip', 'kbswing', 'russian'];
+function loadOf(ex, chosen) {
+  if (chosen && chosen[ex.id] && LOADS[chosen[ex.id]]) return chosen[ex.id];
+  if (ONE_WEIGHT.includes(ex.id)) return 'total';
+  if (ex.equip === 'Dumbbell' || ex.equip === 'Kettlebell') return 'hand';
+  if (ex.equip === 'Machine' || ex.equip === 'Cable') return 'stack';
+  return ex.equip === 'Bodyweight' ? 'added' : 'total';
+}
+// Dumbbell weights this heavy per hand are usually a machine or a total typed by mistake.
+function oddWeights(workouts, lookup, chosen) {
+  const top = {};
+  for (const w of workouts) for (const x of w.exercises) for (const s of x.sets) {
+    if (s.type === 'w' || !(s.w >= 40)) continue;
+    const e = lookup(x.exId);
+    if (loadOf(e, chosen) === 'hand' && !(chosen && chosen[e.id]) && !(top[e.id] && top[e.id].kg >= s.w)) top[e.id] = {exId:e.id, kg:s.w};
+  }
+  return Object.values(top);
+}
+
+// ---------- technique cues ----------
+// General cues for each movement pattern, not coaching for one body. Stop if something hurts.
+const CUES = {
+  press:['Shoulder blades pulled back and down, feet flat, wrists over elbows.', ['Elbows flared straight out', 'Bouncing off the chest', 'Hips leaving the bench']],
+  incline:['Bench at about 30 degrees, shoulder blades set, lower to the upper chest.', ['Bench too steep, so shoulders take over', 'Elbows flared', 'Short lowering']],
+  overhead:['Ribs down, glutes tight, press in a straight line close to the face.', ['Arching the lower back', 'Pressing forward instead of up', 'Cutting the bottom short']],
+  fly:['Soft fixed bend in the elbows, open until the chest stretches, hug back together.', ['Turning it into a press', 'Going so deep the shoulder hurts', 'Weights too heavy to control']],
+  dip:['Shoulders down away from the ears, lean slightly forward, lower under control.', ['Shrugging', 'Dropping into the bottom', 'Going deeper than the shoulders allow']],
+  pushup:['Body in one line, hands under shoulders, chest to just above the floor.', ['Hips sagging', 'Head reaching forward', 'Half reps']],
+  deadlift:['Bar over mid-foot, brace, chest up, push the floor away and keep the bar on the legs.', ['Rounding the lower back', 'Bar drifting forward', 'Jerking the bar off the floor']],
+  hinge:['Soft knees, push the hips back until the hamstrings stretch, keep the weight close.', ['Squatting it', 'Rounding the back', 'Reaching for depth past your stretch']],
+  squat:['Feet about shoulder width, brace, sit between the hips, knees follow the toes.', ['Heels lifting', 'Knees caving in', 'Losing the brace at the bottom']],
+  legpress:['Lower back stays on the pad, knees follow the toes, stop before the hips roll up.', ['Locking the knees hard', 'Hips lifting off the pad', 'Very short range']],
+  lunge:['Long enough step, front foot flat, lower straight down.', ['Front heel lifting', 'Knee caving in', 'Pushing off the back leg']],
+  legext:['Pad just above the ankle, knee level with the pivot, lift and lower slowly.', ['Swinging', 'Hips lifting off the seat', 'Dropping the weight']],
+  legcurl:['Knee level with the pivot, hips held down, curl fully and lower slowly.', ['Hips rising', 'Using momentum', 'Stopping short of the stretch']],
+  calf:['Full stretch at the bottom, pause, rise onto the big toe.', ['Bouncing', 'Tiny range', 'Rolling to the outside of the foot']],
+  thrust:['Chin down, ribs down, drive through the heels, squeeze at the top.', ['Arching the back to finish', 'Feet too far or too close', 'No pause at the top']],
+  abduct:['Hips square, move the leg from the hip, slow on the way back.', ['Leaning to cheat range', 'Swinging', 'Rotating the toes up']],
+  row:['Chest still, pull the elbow towards the hip, let the shoulder blade move.', ['Jerking with the lower back', 'Shrugging', 'Cutting the stretch short']],
+  pull:['Start from a full stretch, pull the elbows down to the ribs.', ['Kicking or swinging', 'Pulling behind the neck', 'Half reps at the bottom']],
+  shrug:['Arms straight, lift the shoulders straight up, pause, lower fully.', ['Rolling the shoulders', 'Bending the elbows', 'No pause']],
+  lateral:['Lead with the elbows, raise to shoulder height, lower slowly.', ['Swinging the body', 'Shrugging', 'Weight too heavy']],
+  reardelt:['Chest supported or hips back, move the arms out and back with soft elbows.', ['Squeezing into a row', 'Using momentum', 'Shrugging']],
+  curl:['Elbows stay by your sides, full stretch, no swinging.', ['Hips thrusting', 'Elbows drifting forward', 'Dropping the lowering']],
+  triceps:['Upper arms still, straighten fully, control the way back.', ['Elbows flaring or moving', 'Using body weight', 'Short range']],
+  brace:['Ribs down, squeeze the glutes, breathe while holding the line.', ['Hips sagging or piking', 'Holding the breath', 'Chasing time with bad form']],
+  crunch:['Curl the ribs towards the hips, move slowly.', ['Pulling on the neck', 'Using the hip flexors and swinging', 'Rushing the reps']]
+};
+const CUE_IDS = {
+  press:'bench dbbench cgbench', incline:'incbench incdb', overhead:'ohp dbpress arnold', fly:'dbfly cablex pecdeck', dip:'dip benchdip', pushup:'pushup',
+  deadlift:'deadlift', hinge:'rdl dbrdl', squat:'squat fsquat goblet hack', legpress:'legpress', lunge:'bss lunge dbstep', legext:'legext', legcurl:'legcurl dblegcurl', calf:'calf dbcalf',
+  thrust:'hipthrust glutebr dbhip', abduct:'abduct sideabd kickback', row:'bbrow dbrow cablerow tbar facepull', pull:'pullup chinup latpd', shrug:'shrug', lateral:'lateral', reardelt:'reardelt',
+  curl:'bbcurl dbcurl hammer preacher cablecurl', triceps:'pushdown skull ohext dbohext', brace:'plank sideplank abwheel', crunch:'cablecrunch dbcrunch hlr russian'
+};
+// Custom exercises are matched by name; an unclear name gets no cue rather than a guessed one.
+const CUE_NAMES = [
+  [/lateral raise|side raise/i, 'lateral'], [/rear delt|reverse fly|reverse pec/i, 'reardelt'], [/leg extension/i, 'legext'], [/leg curl|hamstring curl/i, 'legcurl'],
+  [/leg press/i, 'legpress'], [/calf/i, 'calf'], [/pull.?down|pull.?up|chin.?up/i, 'pull'], [/\brow\b/i, 'row'], [/incline.*press/i, 'incline'], [/(shoulder|overhead|military).*press/i, 'overhead'],
+  [/(chest|bench).*press/i, 'press'], [/fly|flye|crossover/i, 'fly'], [/pushdown|skull|triceps?.*extension|extension.*triceps?/i, 'triceps'], [/curl/i, 'curl'],
+  [/romanian|stiff.?leg|good morning/i, 'hinge'], [/deadlift/i, 'deadlift'], [/split squat|lunge|step.?up/i, 'lunge'], [/squat/i, 'squat'], [/hip thrust|bridge/i, 'thrust'], [/shrug/i, 'shrug'], [/crunch|leg raise/i, 'crunch'], [/plank/i, 'brace']
+];
+function cuesFor(ex) {
+  let key = Object.keys(CUE_IDS).find(k => CUE_IDS[k].split(' ').includes(ex.id));
+  if (!key) { const hit = CUE_NAMES.find(([re]) => re.test(ex.name || '')); key = hit && hit[1]; }
+  return key ? {setup:CUES[key][0], mistakes:CUES[key][1]} : null;
+}
+
+// ---------- calendar ----------
+// Weeks starting Monday for 'YYYY-MM'. Empty cells are null.
+function monthGrid(ym) {
+  const [y, m] = ym.split('-').map(Number), lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells = Array(lead).fill(null);
+  for (let d = 1; d <= days; d++) cells.push(ym + '-' + String(d).padStart(2, '0'));
+  while (cells.length % 7) cells.push(null);
+  return cells;
+}
+function shiftMonth(ym, by) {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+}
+
 /* ---------------- helpers ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1652,7 +1790,7 @@ const Store = {
     if (!key) return 'No main key found. It starts with ilm-.';
     const old = {...this.cfg};
     Object.assign(this.cfg, {url, key, since:0});
-    try { const r = await this.call({op:'ping'}); if (!/^p[12]/.test(r.version)) throw new Error('the Sheet still has the old test script (' + r.version + ')'); }
+    try { const r = await this.call({op:'ping'}); if (!/^p[123]/.test(r.version)) throw new Error('the Sheet still has the old test script (' + r.version + ')'); }
     catch (e) { this.cfg = old; return 'Not connected: ' + e.message; }
     // A new Sheet must receive everything already on the phone.
     if (url !== old.url) { const puts = []; for (const id in this.map) { this.queue[id] = this.map[id].mod; puts.push(['queue', id, this.map[id].mod]); } await this.write(puts).catch(() => {}); }
@@ -1830,7 +1968,7 @@ let rsT; addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(
 /* ---------------- routing & views ---------------- */
 const VIEWS = [['home','Today','home'],['train','Train','dumb'],['food','Food','food'],['progress','Progress','chart'],['more','More','more']];
 // Pages reached from inside a tab, and the tab that stays lit for each.
-const SUBVIEWS = {history:'train', library:'train', tools:'more', body:'more', daily:'more', review:'progress', steps:'more', setup:'more', foods:'food'};
+const SUBVIEWS = {history:'train', library:'train', tools:'more', body:'more', daily:'more', review:'progress', steps:'more', setup:'more', foods:'food', calendar:'train', photos:'more'};
 let view = 'home';
 function readHash() { const h = location.hash.slice(1); view = VIEWS.some(v => v[0] === h) || SUBVIEWS[h] ? h : 'home'; }
 function renderTabs() {
@@ -1917,8 +2055,9 @@ function upNextCard() {
   const lastDone = S.workouts.find(w => w.routineId === r.id);
   return `<section class="card upnext">
     <div class="un-h"><div><span class="eyebrow">Up next</span><h2 class="un-title">${esc(r.name)}</h2>
-      <p class="small muted">${plural(r.exercises.length, 'exercise')} · ${sets} sets · about ${Math.round(sets * 2.5 / 5) * 5} min${lastDone ? ` · last done ${dDay(lastDone.start)}` : ''}</p></div>
+      <p class="small muted">${plural(r.exercises.length, 'exercise')} · ${sets} sets · about ${sessionMins(r)} min${lastDone ? ` · last done ${dDay(lastDone.start)}` : ''}</p></div>
       <button class="btn primary big" data-act="startRoutine" data-id="${r.id}">${ic('play')} Start</button></div>
+    <button class="btn ghost sm" data-act="short" data-id="${r.id}">Short on time?</button>
     ${planList(r)}
     ${pool.length > 1 ? `<div class="chips" aria-label="Start a different routine"><span class="small muted" style="align-self:center;flex:none">Or start:</span>${pool.filter(o => o.id !== r.id).map(o => `<button class="chip" data-act="startRoutine" data-id="${o.id}">${esc(o.name)}</button>`).join('')}</div>` : ''}
   </section>`;
@@ -1929,7 +2068,7 @@ function routineCard(r) {
     <div class="rh"><h3>${esc(r.name)}</h3><button class="icon-btn" data-act="routineMenu" data-id="${r.id}" aria-label="More for ${esc(r.name)}">${ic('dots')}</button></div>
     ${r.note ? `<p class="small muted" style="margin-top:-6px">${esc(r.note)}</p>` : ''}
     <ul>${r.exercises.map((x, i) => `<li class="${labs[i].length > 1 ? 'inss' : ''}">${xl(labs[i], labs[i].length > 1)} <span>${esc(exById(x.exId).name)}</span><span class="num">${x.sets} × ${esc(x.reps || '—')}</span></li>`).join('')}</ul>
-    <div class="rf"><button class="btn primary sm" data-act="startRoutine" data-id="${r.id}">${ic('play')} Start</button></div>
+    <div class="rf"><button class="btn primary sm" data-act="startRoutine" data-id="${r.id}">${ic('play')} Start</button><button class="btn ghost sm" data-act="short" data-id="${r.id}">Short on time · ${sessionMins(r)} min</button></div>
   </div>`;
 }
 function workoutCard(w) {
@@ -2225,7 +2364,7 @@ function exBlock(ex, i, labs, cur) {
     <div class="exb-h">${xl(labs[i], inSS)}<button class="exname" data-act="swapEx" data-ei="${i}" title="Swap exercise">${esc(e.name)}</button>
       <button class="icon-btn swap" data-act="swapEx" data-ei="${i}" aria-label="Swap ${esc(e.name)}" title="Swap exercise">${ic('swap')}</button>
       <button class="icon-btn" data-act="exMenu" data-ei="${i}" aria-label="Options for ${esc(e.name)}">${ic('dots')}</button></div>
-    <div class="target"><span class="mchip" style="--m:${MCOLOR[e.muscle] || '#888'}">${esc(e.muscle)}</span>${ex.target ? `<span>Target ${esc(ex.target)}${/\d$/.test(ex.target) && e.type !== 'td' && e.type !== 't' ? ' reps' : ''}</span>` : ''}</div>
+    <div class="target"><span class="mchip" style="--m:${MCOLOR[e.muscle] || '#888'}">${esc(e.muscle)}</span>${e.type === 'wr' ? `<span>${U()}: ${loadText(e)}</span>` : ''}${ex.target ? `<span>Target ${esc(ex.target)}${/\d$/.test(ex.target) && e.type !== 'td' && e.type !== 't' ? ' reps' : ''}</span>` : ''}</div>
     ${adviceLine(ex, i, e)}
     ${ex.note != null ? `<textarea class="exnote" data-ei="${i}" rows="1" placeholder="Seat height, grip, cues">${esc(ex.note)}</textarea>` : ''}
     <div class="sets" style="--cols:${cols.length}">
@@ -2932,7 +3071,7 @@ const ACT = {
       {label:'Delete set', danger:true, fn:() => { ex.sets.splice(j, 1); Store.saveProfile(); renderSheet(); }}]); },
   exMenu:el => { const i = +el.dataset.ei, a = S.active, ex = a.exercises[i], n = a.exercises.length;
     const mv = d => () => { [a.exercises[i], a.exercises[i + d]] = [a.exercises[i + d], a.exercises[i]]; tidyGroups(a.exercises); Store.saveProfile(); renderSheet(); };
-    const items = [{label:ex.note != null ? 'Remove note' : 'Add note', fn:() => { ex.note = ex.note != null ? null : ''; Store.saveProfile(); renderSheet(); if (ex.note === '') setTimeout(() => { const t = $(`#sheet .exnote[data-ei="${i}"]`); if (t) t.focus(); }, 20); }},
+    const items = [{label:'How to do it and history', fn:() => openExDetail(ex.exId)}, {label:ex.note != null ? 'Remove note' : 'Add note', fn:() => { ex.note = ex.note != null ? null : ''; Store.saveProfile(); renderSheet(); if (ex.note === '') setTimeout(() => { const t = $(`#sheet .exnote[data-ei="${i}"]`); if (t) t.focus(); }, 20); }},
       {label:'Rest timer', fn:() => openRestPicker(i)},
       {label:ex.tech === 'poor' ? 'Technique was fine' : 'Technique felt poor', fn:() => { ex.tech = ex.tech === 'poor' ? null : 'poor'; Store.saveProfile(); renderSheet(); }}];
     if (i > 0) items.push({label:'Move up', fn:mv(-1)}); if (i < n - 1) items.push({label:'Move down', fn:mv(1)});
@@ -2989,8 +3128,8 @@ const ACT = {
   syncNow:() => { Store.tries = 0; Store.refused.clear(); Store.sync(); },
   disconnect:async () => { if (await confirmBox('Disconnect from the Sheet?', 'Workouts stay on this phone. Nothing is uploaded until you connect again.', 'Disconnect')) { Store.disconnect(); render(); } },
   updateApp:() => applyUpdate(),
-  wipe:async () => { if (!await confirmBox('Delete all data?', `This permanently removes ${plural(S.workouts.length, 'workout')}, your routines, custom exercises and body weight log, here and in your Sheet (old versions stay in its Archive tab). Export a backup first.`, 'Delete everything', true)) return;
-    const ids = S.workouts.map(w => w.id); applyProfile({}); Store.saveProfile(); for (const id of ids) await Store.delWorkout(id); await wipeLogs(); renderSheet(); render(); toast('All data deleted.'); }
+  wipe:async () => { if (!await confirmBox('Delete all data?', `This permanently removes ${plural(S.workouts.length, 'workout')}, your routines, custom exercises and body weight log, here and in your Sheet (old versions stay in its Archive tab). Progress photos on this phone are removed too, and no backup holds them. Export a backup first.`, 'Delete everything', true)) return;
+    const ids = S.workouts.map(w => w.id); applyProfile({}); Store.saveProfile(); for (const id of ids) await Store.delWorkout(id); await wipeLogs(); await Photos.clear().catch(() => {}); renderSheet(); render(); toast('All data deleted.'); }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
@@ -3078,7 +3217,7 @@ Store.init().then(() => {
 });
 
 /* ---------------- food, daily logs, body, reviews (screens) ---------------- */
-const APP_VERSION = '2.1.0', APP_DATE = '31 Dec 2026';
+const APP_VERSION = '2.2.0', APP_DATE = '1 Jan 2027';
 Object.assign(I, {
   dumb:'<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>',
   food:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 4-3 7 0 2 1 3 3 3v8"/>',
@@ -3189,6 +3328,7 @@ function vToday() {
     <button data-act="startEmpty">${ic('dumb')}<span>Free workout</span></button>
   </div>
   <p class="next"><b>Next:</b> ${todayAdvice(p, eaten, day, slept, week)}</p>
+  <div class="textlinks">${!a && next ? `<button class="btn ghost sm" data-act="short" data-id="${next.id}">Short on time?</button>` : ''}<button class="btn ghost sm" data-act="minimumDay">Bad day? Log the minimum</button></div>
   <p class="small muted">${esc(syncState()[0])}${Store.connected() && Store.cfg.lastOk ? ' · last ' + tShort(Store.cfg.lastOk) : ''}</p>`;
 }
 
@@ -3331,7 +3471,7 @@ function vFoods() {
   <div class="chips">${SORTS.map(([k, t]) => `<button class="chip ${k === foodSort ? 'on' : ''}" data-act="foodSort" data-k="${k}">${t}</button>`).join('')}</div>
   ${rows.length ? rows.map(r => `<button class="card click foodrow" data-act="foodInfo" data-id="${r.id}"><b>${esc(r.name)}</b>
     <span class="small">${rs(r.per100)} / 100 g · ${rs(r.serving)} a serving</span>
-    <span class="small muted">${r.per25 ? `${rs(r.per25)} per 25 g protein · ${n1(r.protPer100Rs)} g protein and ${n0(r.kcalPer100Rs || 0)} kcal per Rs 100` : 'no protein value'}</span></button>`).join('') : '<p class="empty">No prices yet. Search for a food above and add what you pay for it.</p>'}`;
+    <span class="small muted">${r.per25 ? `${rs(r.per25)} per 25 g protein · ${n1(r.protPer100Rs)} g protein and ${n0(r.kcalPer100Rs || 0)} kcal per Rs 100` : 'no protein value'}</span></button>`).join('') : '<p class="empty">No prices yet. Search for a food above and add what you pay for it.</p>'}${financeCard()}`;
 }
 function foodsFound() {
   if (!foodQ.trim()) return '';
@@ -3455,16 +3595,16 @@ function vSteps() {
     <div class="row"><button class="btn primary" data-act="logSteps">Type a number</button>${rec && rec.src === 'manual' ? `<button class="btn" data-act="useHealth">Use Apple Health</button>` : ''}<button class="btn" data-act="syncNow">Fetch now</button></div></section>
   <div class="sgrid"><div><b>${s.avg7 === null ? '—' : n0(s.avg7)}</b><span>7-day avg (${s.n7})</span></div><div><b>${s.avg30 === null ? '—' : n0(s.avg30)}</b><span>30-day avg (${s.n30})</span></div><div><b>${s.hit30}/${s.n30}</b><span>Goal days</span></div></div>
   <section class="card">${chart({kind:'bar', bars, fmt:n0}, 180)}</section>
-  <details class="card"><summary>Set up the automatic iPhone Shortcut</summary><ol class="small">
-    <li>Update the Sheet script first (More, Tools and sync says if it is old).</li>
-    <li>Shortcuts app, new shortcut "Iron Log steps". Add <b>Find Health Samples</b>: Steps, where Start Date is today. Group By: Day.</li>
-    <li>Add <b>Calculate Statistics</b>: Sum of Health Samples.</li>
-    <li>Add <b>Format Date</b>: Current Date, custom format <b>yyyy-MM-dd</b>.</li>
-    <li>Add <b>Get Contents of URL</b>: your Sheet web address (ends /exec), Method POST, Request Body JSON with: <b>v</b> (Number) 1 · <b>k</b> (Text) your steps key, starts ils- · <b>op</b> (Text) steps · <b>day</b> (Text) Formatted Date · <b>count</b> (Number) the Sum.</li>
-    <li>Run it once and allow Health access. The reply should contain "ok".</li>
-    <li>Duplicate it for yesterday (Adjust Date minus 1 day, and Start Date is yesterday) and run both, so missed evenings repair themselves.</li>
-    <li>Automation tab: run at a time you are awake, or when you open an app you use often, "Run Immediately". Health cannot be read while the phone is locked.</li>
-    <li>Check 3 completed days against the Health app. Watch and phone together can double count: then add the filter Source is your iPhone.</li></ol></details>`;
+  <details class="card"><summary>Set up the automatic iPhone Shortcut</summary>
+    <p class="small muted">In the Shortcuts app tap +, name it "Iron Log steps". For each line, type the words in quotes into the search box, tap the action, change only what is listed and leave the rest.</p><ol class="small">
+    <li>Search <b>"find health"</b> → Find Health Samples. Type: <b>Steps</b>. Start Date: <b>is today</b>. Group By: <b>Day</b>.</li>
+    <li>Search <b>"statistics"</b> → Calculate Statistics. Choose <b>Sum</b>.</li>
+    <li>Search <b>"format date"</b> → Format Date. Date: <b>Current Date</b>. Format: <b>Custom</b>, typed exactly <b>yyyy-MM-dd</b>.</li>
+    <li>Search <b>"get contents"</b> → Get Contents of URL. URL: your Sheet web address (ends /exec). Open the arrow: Method <b>POST</b>, Request Body <b>JSON</b>.</li>
+    <li>Add five fields: <b>v</b> (Number) 1 · <b>k</b> (Text) your steps key, starts ils- · <b>op</b> (Text) steps · <b>day</b> (Text) Formatted Date · <b>count</b> (Number) Statistics.</li>
+    <li>Tap play once and allow Health access. The reply should contain "ok".</li>
+    <li>Automation tab → + → <b>App</b> → pick an app you open daily → <b>Is Opened</b> → <b>Run Immediately</b>, Notify When Run off → choose "Iron Log steps". The phone must be unlocked to read Health.</li>
+    <li>Optional: a copy of the shortcut for yesterday (Start Date is yesterday, and "adjust date" minus 1 day before Format Date) fills missed evenings. Compare 3 days with the Health app.</li></ol></details>`;
 }
 
 /* ---------- body ---------- */
@@ -3495,7 +3635,7 @@ function vSetup() {
   const p = prof(), kg = latestKg(), sug = suggestTargets(p, kg, ageOn(p.born, today()));
   const intake = {}, complete = {};
   for (const c of Store.of('check')) if (c.complete) complete[c.day] = true;
-  for (const d of Object.keys(complete)) intake[d] = dayTotals(meals(), d).total.kcal;
+  for (const d of Object.keys(complete)) { const t = dayTotals(meals(), d); if (!t.miss.kcal) intake[d] = t.total.kcal; }
   const ad = adaptive(intake, complete, weighs(), today()), change = adjustTarget(ad, p.goal, p.kcal, kg || 70);
   const recent = p.changed && Date.now() - p.changed < 14 * DAY;
   return `<h1>Targets and profile</h1>
@@ -3558,6 +3698,7 @@ function exerciseCoach(e, sessionsRaw) {
   const sessions = sessionsFor(e.id, shown()), a = adviceFor(e), pl = plateau(sessions), [prim, sec] = musclesOf(e), alt = DB_ALTS[e.id];
   return `<div class="stack">
     ${prim.length ? `<p class="small">Works: <b>${prim.map(i => GROUPS[i]).join(', ')}</b>${sec.length ? `; helps: ${sec.map(i => GROUPS[i]).join(', ')}` : ''}</p>` : ''}
+    ${cueBlock(e)}${loadPicker(e)}
     ${alt ? `<p class="small">Dumbbell alternative: <b>${esc(exById(alt[0]).name)}</b>. ${esc(alt[1])}</p>` : ''}
     ${a ? `<p class="small"><b>Next time: ${adviceText(a)}.</b> ${esc(a.why)}</p>` : ''}
     ${pl ? plateauCard(e, pl) : ''}</div>`;
@@ -3573,13 +3714,14 @@ function muscleCard() {
   const rows = muscleSets(S.workouts, exById, Date.now()), max = Math.max(10, ...rows.map(r => r.total));
   const focus = new Set(['Side delts','Upper chest','Lats','Upper back']);
   return `<section class="card stack"><h2>Muscles, last 7 days</h2>
+    ${bodyMap(rows)}
     ${rows.map(r => `<div class="meter"><div class="mt"><span>${r.name}${focus.has(r.name) ? ' ★' : ''}</span><span><b>${n1(r.total)}</b> sets · ${r.last ? Math.floor((Date.now() - r.last) / DAY) + ' d ago' : 'never'}</span></div><div class="mb"><i style="width:${r.total / max * 100}%" class="${r.total > 22 ? 'over' : ''}"></i></div></div>`).join('')}
     <p class="small muted">Main muscle = 1 set, helper = half: a counting convention, not a measurement. About 10 to 20 sets a week is a common guide. ★ your focus areas.</p></section>`;
 }
 function vProgressExtra() {
   const pl = plateaus();
   return `<div class="row"><a class="btn" href="#review">Weekly review</a><a class="btn" href="#body">Body and measurements</a></div>
-    ${pl.map(x => plateauCard(x.e, x.pl)).join('')}${muscleCard()}`;
+    ${oddCard()}${pl.map(x => plateauCard(x.e, x.pl)).join('')}${muscleCard()}`;
 }
 let reviewDays = 7;
 function vReview() {
@@ -3604,10 +3746,10 @@ function vReview() {
 function vMore() {
   return `<h1>More</h1><div class="links card">
     <a href="#setup">Targets and profile</a><a href="#body">Body and measurements</a><a href="#daily">Water, supplements, sleep</a><a href="#steps">Steps</a>
-    <a href="#foods">Foods and prices</a><a href="#review">Weekly and monthly review</a><a href="#tools">Tools, settings, sync and backup</a></div>
+    <a href="#foods">Foods and prices</a><a href="#calendar">Training calendar</a><a href="#photos">Progress photos</a><a href="#review">Weekly and monthly review</a><a href="#tools">Tools, settings, sync and backup</a></div>
     <p class="small muted">Iron Log ${APP_VERSION} · ${APP_DATE}</p>`;
 }
-const VIEW_FN = {home:vToday, train:() => vHome() + '<div class="row"><a class="btn" href="#history">History</a><a class="btn" href="#library">Exercises</a></div>', food:vFood, progress:() => vProgress() + vProgressExtra(), more:vMore,
+const VIEW_FN = {home:vToday, train:() => vHome() + '<div class="row"><a class="btn" href="#history">History</a><a class="btn" href="#calendar">Calendar</a><a class="btn" href="#library">Exercises</a></div>', food:vFood, progress:() => vProgress() + vProgressExtra(), more:vMore,
   history:() => vHistory(), library:() => vLibrary(), tools:() => vTools() + `<p class="small muted">Iron Log ${APP_VERSION} · ${APP_DATE}</p>`, body:vBody, daily:vDaily, review:vReview, steps:vSteps, setup:vSetup, foods:vFoods};
 
 async function wipeLogs() {
@@ -3760,6 +3902,186 @@ document.addEventListener('change', e => {
   else if (t.classList.contains('mslot')) top().st.slot = t.value;
   else if (t.id === 'maxLkr') { const l = top(); l.st.max = num(t.value); l.rerender(); }
 });
+
+/* ---------------- short sessions, calendar, muscle picture, cues, photos, minimum day, links ---------------- */
+
+/* ---------- short on time ---------- */
+const routineById = id => S.routines.concat(STARTERS).find(r => r.id === id);
+const sessionMins = r => estimateMinutes(r.exercises, S.settings.rest);
+function openShort(id) {
+  if (!routineById(id)) return;
+  pushLayer(l => {
+    const r = routineById(id), s = shortSession(r.exercises, l.st.mins, S.settings.rest);
+    return `${head('Short on time')}<p class="small muted">${esc(r.name)} is about ${sessionMins(r)} min in full. Your routine is not changed.</p>
+      <div class="seg">${[20, 30, 45].map(m => `<button class="${l.st.mins === m ? 'on' : ''}" data-act="shortMins" data-m="${m}">${m} min</button>`).join('')}</div>
+      <ol class="plain">${s.exercises.map(x => `<li><span>${esc(exById(x.exId).name)}</span><span class="num">${x.sets} sets</span></li>`).join('')}</ol>
+      <p class="small">About <b>${s.minutes} min</b>.${s.setsCut ? ` ${plural(s.setsCut, 'set')} fewer.` : ' Nothing needs cutting.'}${s.cut.length ? ` Left out: ${s.cut.map(x => esc(exById(x).name)).join(', ')}.` : ''}${s.minutes > l.st.mins ? ' Cannot be trimmed further without dropping the main lifts.' : ''}</p>
+      <button class="btn primary big wide" data-act="shortStart" data-id="${r.id}">${ic('play')} Start this session</button>`;
+  }, {st:{mins:30}});
+}
+Object.assign(ACT, {
+  short:el => openShort(el.dataset.id),
+  shortMins:el => { const l = top(); l.st.mins = +el.dataset.m; l.rerender(); },
+  shortStart:el => { const r = routineById(el.dataset.id), l = top(); if (!r) return; const s = shortSession(r.exercises, l.st.mins, S.settings.rest); popLayer();
+    startWorkout({name:r.name, routineId:r.id, exercises:s.exercises.map(x => ({exId:x.exId, n:x.sets, reps:x.reps, sg:x.sg || null}))}); }
+});
+
+/* ---------- what a weight means, technique cues ---------- */
+const loadBy = () => (Store.ready && prof().loadBy) || {};
+const loadText = e => LOADS[loadOf(e, loadBy())];
+function cueBlock(e) {
+  const c = cuesFor(e);
+  return c ? `<details class="advice"><summary>How to do it</summary><p class="small">${esc(c.setup)}</p><p class="small"><b>Common mistakes:</b> ${c.mistakes.map(esc).join(' · ')}</p>
+    <p class="small muted">General cues, not coaching for your body. Stop if something hurts.</p></details>` : '';
+}
+const loadPicker = e => e.type === 'wr' ? `<label class="field"><span>The weight you log here means</span><select class="loadsel" data-ex="${e.id}">${Object.entries(LOADS).map(([k, t]) => `<option value="${k}" ${loadOf(e, loadBy()) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : '';
+document.addEventListener('change', async ev => {
+  const t = ev.target; if (!t.classList.contains('loadsel')) return;
+  if (await saveProf({loadBy:{...loadBy(), [t.dataset.ex]:t.value}})) { render(); renderSheet(); toast('Saved. Old entries keep their numbers.'); }
+});
+function oddCard() {
+  const odd = oddWeights(S.workouts, exById, loadBy());
+  return odd.length ? `<div class="banner warn"><p><b>Check these weights.</b> They are heavy for one dumbbell. Open each and say what the number means.</p>
+    ${odd.map(o => `<button class="btn sm" data-act="exInfo" data-ex="${o.exId}">${esc(exById(o.exId).name)} · ${wU(o.kg)}</button>`).join('')}</div>` : '';
+}
+
+/* ---------- muscle picture (simple original shapes) ---------- */
+// [group index, shape]. r = rect x y w h, e = ellipse cx cy rx ry. Front figure around x 50, back around x 160.
+const BODY_FRONT = [[2,'e 30 47 7 7'],[2,'e 70 47 7 7'],[3,'e 23 51 4 8'],[3,'e 77 51 4 8'],[0,'r 37 43 26 8'],[1,'r 36 52 28 12'],[15,'r 41 66 18 28'],
+  [8,'e 24 68 5 11'],[8,'e 76 68 5 11'],[10,'e 20 93 4 13'],[10,'e 80 93 4 13'],[11,'e 42 135 7 27'],[11,'e 58 135 7 27'],[14,'e 41 188 5 17'],[14,'e 59 188 5 17']];
+const BODY_BACK = [[4,'e 140 47 7 7'],[4,'e 180 47 7 7'],[3,'e 133 51 4 8'],[3,'e 187 51 4 8'],[6,'r 148 41 24 22'],[5,'r 144 64 13 22'],[5,'r 163 64 13 22'],[7,'r 152 80 16 17'],
+  [9,'e 134 68 5 11'],[9,'e 186 68 5 11'],[10,'e 130 93 4 13'],[10,'e 190 93 4 13'],[13,'e 152 108 8 9'],[13,'e 168 108 8 9'],[12,'e 152 142 7 23'],[12,'e 168 142 7 23'],[14,'e 151 188 6 17'],[14,'e 169 188 6 17']];
+function bodyShape(spec, attrs, title) {
+  const [k, a, b, c, d] = spec.split(' ');
+  return k === 'r' ? `<rect x="${a}" y="${b}" width="${c}" height="${d}" rx="4" ${attrs}>${title}</rect>` : `<ellipse cx="${a}" cy="${b}" rx="${c}" ry="${d}" ${attrs}>${title}</ellipse>`;
+}
+function bodyMap(rows) {
+  const outline = x => `<g class="bo"><circle cx="${x}" cy="23" r="11"/><rect x="${x - 18}" y="37" width="36" height="68" rx="12"/><rect x="${x - 31}" y="44" width="10" height="68" rx="5"/><rect x="${x + 21}" y="44" width="10" height="68" rx="5"/><rect x="${x - 17}" y="100" width="15" height="112" rx="7"/><rect x="${x + 2}" y="100" width="15" height="112" rx="7"/></g>`;
+  const patch = ([i, spec]) => bodyShape(spec, rows[i].total > 0 ? `class="hit" style="opacity:${Math.max(.45, Math.min(1, rows[i].total / 12)).toFixed(2)}"` : 'class="off"', `<title>${rows[i].name}: ${n1(rows[i].total)} sets</title>`);
+  return `<svg class="bodymap" viewBox="0 0 210 232" role="img" aria-label="Muscles trained in the last 7 days, front and back. The list below has the numbers.">
+    ${outline(50)}${outline(160)}${BODY_FRONT.concat(BODY_BACK).map(patch).join('')}<text x="50" y="228">Front</text><text x="160" y="228">Back</text></svg>`;
+}
+
+/* ---------- calendar ---------- */
+let calMonth = null;
+function vCalendar() {
+  const ym = calMonth || today().slice(0, 7), byDay = {};
+  for (const w of shown()) (byDay[dayOf(w.start)] = byDay[dayOf(w.start)] || []).push(w);
+  const cells = monthGrid(ym), inMonth = cells.filter(d => d && byDay[d]), list = inMonth.slice().reverse().flatMap(d => byDay[d]);
+  return `<h1>Calendar</h1>${sampleBanner()}
+  <section class="card stack"><div class="row between"><button class="btn sm" data-act="calMove" data-d="-1" aria-label="Previous month">‹</button><b>${new Date(ym + '-15T12:00').toLocaleDateString(undefined, {month:'long', year:'numeric'})}</b><button class="btn sm" data-act="calMove" data-d="1" aria-label="Next month">›</button></div>
+    <div class="cal">${['M','T','W','T','F','S','S'].map(d => `<span class="ch">${d}</span>`).join('')}${cells.map(d => !d ? '<span></span>'
+      : byDay[d] ? `<button class="on ${d === today() ? 'now' : ''}" data-act="openWorkout" data-id="${byDay[d][0].id}" aria-label="${d}: ${esc(byDay[d].map(w => w.name).join(', '))}">${+d.slice(8)}</button>`
+      : `<span class="${d === today() ? 'now' : ''}">${+d.slice(8)}</span>`).join('')}</div>
+    <p class="small muted">${plural(list.length, 'workout')} on ${plural(inMonth.length, 'day')}.</p></section>
+  ${list.map(w => workoutCard(w)).join('')}`;
+}
+ACT.calMove = el => { calMonth = shiftMonth(calMonth || today().slice(0, 7), +el.dataset.d); render(); };
+
+/* ---------- progress photos: kept in their own database on this phone, never synced or backed up ---------- */
+const POSES = [['front','Front'],['side','Side'],['back','Back']];
+const Photos = {
+  run(mode, work) {
+    return new Promise((res, rej) => {
+      const open = indexedDB.open('ironlog-photos', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('p', {keyPath:'id'});
+      open.onerror = () => rej(open.error);
+      open.onsuccess = () => {
+        const db = open.result, tx = db.transaction('p', mode), q = work(tx.objectStore('p'));
+        tx.oncomplete = () => { db.close(); res(q.result); };
+        tx.onerror = tx.onabort = () => { db.close(); rej(tx.error || new Error('not saved')); };
+      };
+    });
+  },
+  all() { return this.run('readonly', s => s.getAll()).then(list => list.sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : b.at - a.at)); },
+  add(p) { return this.run('readwrite', s => s.put(p)); },
+  del(id) { return this.run('readwrite', s => s.delete(id)); },
+  clear() { return this.run('readwrite', s => s.clear()); }
+};
+function shrink(file, max = 1280) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => b ? res(b) : rej(new Error('could not read the picture')), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('could not read the picture')); };
+    img.src = url;
+  });
+}
+let photoPose = 'front', photoList = [], photoUrls = [];
+function vPhotos() {
+  setTimeout(fillPhotos);
+  return `<h1>Progress photos</h1>
+  <section class="card stack"><div class="seg">${POSES.map(([k, t]) => `<button class="${photoPose === k ? 'on' : ''}" data-act="photoPose" data-k="${k}">${t}</button>`).join('')}</div>
+    <label class="btn primary big wide">${ic('plus')} Add a ${photoPose} photo<input id="photoFile" type="file" accept="image/*" hidden></label>
+    <p class="small muted">Same place, light, distance and time of day. These stay on this phone only: not in the Sheet, not in backups. Deleting the app or its website data deletes them, so keep the originals in Photos.</p></section>
+  <div id="photos"></div>`;
+}
+async function fillPhotos() {
+  const box = $('#photos'); if (!box) return;
+  try { photoList = await Photos.all(); } catch (e) { box.innerHTML = '<p class="empty">Photo storage could not be opened.</p>'; return; }
+  for (const u of photoUrls) URL.revokeObjectURL(u);
+  photoUrls = [];
+  const url = p => { const u = URL.createObjectURL(p.blob); photoUrls.push(u); return u; };
+  const mine = photoList.filter(p => p.pose === photoPose), fig = p => `<figure><img src="${url(p)}" alt="${p.pose} photo, ${p.day}"><figcaption>${esc(p.day)}</figcaption></figure>`;
+  box.innerHTML = !mine.length ? '<p class="empty">No photos in this view yet.</p>'
+    : `${mine.length > 1 ? `<section class="card stack"><h2>First and latest</h2><div class="pair">${fig(mine[mine.length - 1])}${fig(mine[0])}</div></section>` : ''}
+      <section class="card stack"><h2>All</h2><div class="thumbs">${mine.map(p => `<button data-act="photoOpen" data-id="${p.id}"><img src="${url(p)}" alt=""><span>${esc(p.day)}</span></button>`).join('')}</div></section>`;
+}
+document.addEventListener('change', async ev => {
+  const t = ev.target; if (t.id !== 'photoFile' || !t.files[0]) return;
+  try { const blob = await shrink(t.files[0]); await Photos.add({id:'ph-' + uid(), day:today(), at:Date.now(), pose:photoPose, blob}); toast('Photo saved on this phone.'); fillPhotos(); }
+  catch (e) { toast('Not saved: ' + (e && e.message || 'storage error')); }
+});
+Object.assign(ACT, {
+  photoPose:el => { photoPose = el.dataset.k; render(); },
+  photoOpen:el => { const p = photoList.find(x => x.id === el.dataset.id); if (!p) return; const url = URL.createObjectURL(p.blob);
+    pushLayer(() => `${head(esc(p.day))}<img class="photo" src="${url}" alt="${p.pose} photo"><button class="btn ghost danger" data-act="photoDel" data-id="${p.id}">Delete photo</button>`, {onClose:() => URL.revokeObjectURL(url)}); },
+  photoDel:async el => { if (!await confirmBox('Delete this photo?', 'It is removed from the app for good.', 'Delete', true)) return; await Photos.del(el.dataset.id); popLayer(); fillPhotos(); }
+});
+
+/* ---------- minimum day ---------- */
+ACT.minimumDay = () => sheetForm('Minimum day',
+  '<p class="small muted">For a bad day: fill in what you can, leave the rest empty.</p>' + numField(`Weight (${U()})`, 'kg', '') + numField('Protein eaten, rough grams', 'protein', '') +
+  pick('Trained today?', 'trained', '', [['','Skip'],['yes','Yes'],['no','No']]), 'minimum');
+FORMS.minimum = async f => {
+  const d = formData(f), kg = num(d.kg), protein = num(d.protein);
+  if (!kg && protein === null && !d.trained) { toast('Fill in at least one.'); return; }
+  if (kg) { const date = Date.now(); S.body = S.body.filter(b => dayOf(b.date) !== dayOf(date)); S.body.push({id:uid(), date, w:toKg(kg)}); Store.saveProfile(); }
+  const day = foodDay(), at = Date.now();
+  if (protein > 0) {
+    const id = 'm-' + uid(), per100 = {}; for (const k of NUTS) per100[k] = null; per100.p = protein;
+    if (!await Store.put('meal', id, {id, day, at, slot:slotFor(at), status:'eaten', name:'Protein, quick entry',
+      items:[{foodId:'quick-protein', name:'Protein, quick entry', g:100, state:'as sold', per100, src:'Rough total typed by me', quality:'Estimated portion'}]})) return;
+  }
+  if (d.trained) { const c = checkOn(day); await Store.put('check', c.id, {...c, trained:d.trained}); }
+  done('Saved. Calories stay unknown for this day.');
+};
+
+/* ---------- Finance OS food totals: read from the Sheet, shown beside eaten cost, never added to it ---------- */
+let financeRows = null, financeNote = '';
+function financeCard() {
+  const month = today().slice(0, 7), rows = (financeRows || []).filter(r => r.month === month);
+  return `<section class="card stack"><h2>Finance OS, this month</h2>
+    ${rows.length ? `<table class="sum facts"><tbody>${rows.map(r => `<tr><th>${esc(r.category)}</th><td>${rs(r.sum)}</td></tr>`).join('')}<tr><th>Total spent</th><td>${rs(rows.reduce((a, r) => a + r.sum, 0))}</td></tr></tbody></table>`
+      : `<p class="small muted">${esc(financeNote || (financeRows ? 'No food spending recorded this month.' : 'Food, Snacks and Supplements totals from your budget sheet. Money spent is not the same as food eaten.'))}</p>`}
+    <button class="btn sm" data-act="financeLoad">${financeRows ? 'Refresh' : 'Show'}</button></section>`;
+}
+ACT.financeLoad = async () => {
+  if (!Store.connected()) financeNote = 'Not connected: the app is not linked to your Sheet.';
+  else try {
+    const r = await Store.call({op:'finance'});
+    if (r.connected) { financeRows = r.rows; financeNote = ''; }
+    else { financeRows = null; financeNote = 'Not connected. In the Iron Log Sheet: menu Iron Log, Connect Finance OS.'; }
+  } catch (e) { financeNote = /unknown op/.test(String(e.message || e)) ? 'The Sheet script is old: paste the new one first.' : 'Could not reach the Sheet.'; }
+  render();
+};
+
+VIEW_FN.calendar = vCalendar;
+VIEW_FN.photos = vPhotos;
 
 })();
 </script>
