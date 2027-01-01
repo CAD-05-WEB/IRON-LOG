@@ -1,5 +1,5 @@
 // The app opens from the saved copy first, so a weak gym signal cannot make it hang.
-const CACHE = 'ironlog-84db971901';
+const CACHE = 'ironlog-cca843acce';
 const EXTRA = 'ironlog-extra';   // fonts and the PDF libraries, kept after first use
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png'];
 const OUTSIDE = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'];
