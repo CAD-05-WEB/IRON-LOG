@@ -801,8 +801,8 @@ const USDA_FOODS = [
  ['egg-fried', 173423, 'Egg, fried', 'cooked', '13.61,14.84,0.83,196,0.4,0,62,1.89,152,207,1.39,0.97,4.323', {piece:46}, 'fried egg|bulls eye|omelette|omelet'],
  ['egg-raw', 171287, 'Egg, raw', 'raw', '12.56,9.51,0.72,143,0.37,0,56,1.75,138,142,1.29,0.89,3.126', {piece:50, cup:243}, 'raw egg|egg'],
  ['chickpeas', 173757, 'Chickpeas, boiled', 'cooked', '8.86,2.59,27.42,164,4.8,7.6,49,2.89,291,7,1.53,0,0.269', {cup:164, tbsp:10}, 'chickpea|chick pea|kadala|channa|garbanzo|boiled kadala'],
- ['sweetpotato', 168484, 'Sweet potato, boiled', 'cooked', '1.37,0.14,17.72,76,5.74,2.5,27,0.72,230,27,0.2,0,0.031', {piece:151, cup:328}, 'sweet potato|bathala|batala'],
- ['potato', 170440, 'Potato, boiled', 'cooked', '1.71,0.1,20.01,86,0.89,1.8,8,0.31,328,5,0.27,0,0.026', {piece:167, cup:156}, 'potato|ala|boiled potato'],
+ ['sweetpotato', 168484, 'Sweet potato, boiled', 'cooked', '1.37,0.14,17.72,76,5.74,2.5,27,0.72,230,27,0.2,0,0.031', {piece:151, cup:328, chunk:38}, 'sweet potato|bathala|batala'],
+ ['potato', 170440, 'Potato, boiled', 'cooked', '1.71,0.1,20.01,86,0.89,1.8,8,0.31,328,5,0.27,0,0.026', {piece:167, cup:156, chunk:42, small:130, large:300}, 'potato|ala|boiled potato'],
  ['lentils', 172421, 'Lentils, boiled (no coconut milk)', 'cooked', '9.02,0.38,20.13,116,1.8,7.9,19,3.33,369,2,1.27,0,0.053', {cup:198, tbsp:12.3}, 'lentil|boiled lentil'],
  ['lentils-raw', 172420, 'Lentils, raw', 'raw', '24.63,1.06,63.35,352,2.03,10.7,35,6.51,677,6,3.27,0,0.154', {cup:192, tbsp:12}, 'lentil|raw lentil|dry lentil'],
  ['mung', 174257, 'Green gram, boiled', 'cooked', '7.02,0.38,19.15,105,2,7.6,27,1.4,266,2,0.84,0,0.116', {cup:202}, 'mung|mung bean|green gram|mun eta'],
@@ -833,6 +833,35 @@ const USDA_FOODS = [
  ['apple', 171688, 'Apple, raw', 'raw', '0.26,0.17,13.81,52,10.39,2.4,6,0.12,107,1,0.04,0,0.028', {piece:182}, 'apple'],
  ['mango', 169910, 'Mango, raw', 'raw', '0.82,0.38,14.98,60,13.66,1.6,11,0.16,168,1,0.09,0,0.092', {piece:200, cup:165}, 'mango|amba'],
  ['avocado', 171705, 'Avocado', 'raw', '2,14.66,8.53,160,0.66,6.7,12,0.55,485,7,0.64,0,2.126', {piece:150}, 'avocado|alligator pear'],
+ ['prawn', 175180, 'Prawns, cooked', 'cooked', '23.98,0.28,0.2,99,,,70,0.51,259,111,1.64,,0.056', {piece:20, small:10, tiny:5}, 'prawn|shrimp|isso'],
+ ['prawn-raw', 175179, 'Prawns, raw', 'raw', '20.1,0.51,0,85,,,64,0.52,264,119,1.34,,0.101', {}, 'prawn|shrimp|isso|raw prawn'],
+ ['crab', 174205, 'Crab, cooked (meat only)', 'cooked', '17.88,0.74,0,83,0,0,91,0.5,259,395,3.81,3.33,0.201', {cup:135}, 'crab|kakuluwa', 'approx'],
+ ['cuttlefish', 172010, 'Squid / cuttlefish, cooked', 'cooked', '32.48,1.4,1.64,158,,0,180,10.84,637,744,3.46,5.4,0.236', {}, 'squid|cuttlefish|dallo', 'approx'],
+ ['squid-raw', 174223, 'Squid, raw', 'raw', '15.58,1.38,3.08,92,0,0,32,0.68,246,44,1.53,1.3,0.358', {}, 'squid|dallo|raw squid'],
+ ['beef', 174032, 'Beef, cooked (85% lean)', 'cooked', '25.93,15.41,0,250,0,0,18,2.6,318,72,6.31,2.64,5.895', {}, 'beef', 'approx'],
+ ['pork', 168233, 'Pork, lean, roasted', 'cooked', '28.62,9.63,0,209,0,0,18,1.09,425,58,2.53,0.73,3.51', {}, 'pork', 'approx'],
+ ['mutton', 175304, 'Mutton (goat), roasted', 'cooked', '27.1,3.03,0,143,0,0,17,3.73,405,86,5.27,1.19,0.93', {}, 'mutton|goat', 'approx'],
+ ['thigh', 172388, 'Chicken thigh, cooked (no skin, no bone)', 'cooked', '24.76,8.15,0,179,0,0,9,1.13,269,106,1.92,0.42,2.311', {piece:116}, 'chicken thigh|thigh'],
+ ['eggnoodles', 168926, 'Egg noodles, boiled', 'cooked', '4.54,2.07,25.16,138,0.4,1.2,12,0.6,38,5,0.65,0.09,0.419', {cup:160}, 'noodle|egg noodle|boiled noodle'],
+ ['ricenoodles', 168914, 'Rice noodles, boiled', 'cooked', '1.79,0.2,24.01,108,0.03,1,4,0.14,4,19,0.25,0,0.023', {cup:176}, 'rice noodle'],
+ ['instantnoodles', 171177, 'Instant noodles, dry packet', 'as sold', '10.17,17.59,60.26,440,1.98,2.9,21,4.11,181,1855,0.6,0.25,8.117', {pack:81, piece:81}, 'instant noodle|ramen|maggi|maggie|maggi noodle|maggie noodle|kottu mee|chicken kottu mee', 'approx'],
+ ['pasta', 169737, 'Pasta / spaghetti, boiled', 'cooked', '5.8,0.93,30.86,158,0.56,1.8,7,1.28,44,1,0.51,0,0.176', {cup:124}, 'pasta|spaghetti|macaroni'],
+ ['cabbage', 169976, 'Cabbage, boiled', 'cooked', '1.27,0.06,5.51,23,2.79,1.9,48,0.17,196,8,0.2,0,0', {cup:150}, 'cabbage|gova'],
+ ['leeks', 168426, 'Leeks, boiled', 'cooked', '0.81,0.2,7.62,31,2.11,1,30,1.1,87,10,0.06,0,0.027', {cup:104, piece:124}, 'leek'],
+ ['beetroot', 169146, 'Beetroot, boiled', 'cooked', '1.68,0.18,9.96,44,7.96,2,16,0.79,305,77,0.35,0,0.028', {cup:170, piece:50}, 'beetroot|beet'],
+ ['brinjal', 169229, 'Brinjal, boiled', 'cooked', '0.83,0.23,8.73,35,3.2,2.5,6,0.25,123,1,0.12,0,0.044', {cup:99}, 'brinjal|eggplant|aubergine|wambatu'],
+ ['okra', 169261, 'Okra, boiled', 'cooked', '1.87,0.21,4.51,22,2.4,2.5,77,0.28,135,6,0.43,0,0.045', {cup:160, piece:11}, 'okra|bandakka|ladies finger'],
+ ['pumpkin', 168449, 'Pumpkin, boiled', 'cooked', '0.72,0.07,4.9,20,2.08,1.1,15,0.57,230,1,0.23,0,0.037', {cup:245}, 'pumpkin|wattakka'],
+ ['greenbeans', 169141, 'Green beans, boiled', 'cooked', '1.89,0.28,7.88,35,3.63,3.2,44,0.65,146,1,0.25,0,0.064', {cup:125}, 'green bean|string bean|bonchi'],
+ ['cucumber', 168409, 'Cucumber, with peel', 'raw', '0.65,0.11,3.63,15,1.67,0.5,16,0.28,147,2,0.2,0,0.037', {piece:301, cup:104}, 'cucumber|pipinya'],
+ ['jackfruit', 174687, 'Jackfruit, ripe', 'raw', '1.72,0.64,23.25,95,19.08,1.5,24,0.23,448,2,0.13,0,0.195', {cup:151}, 'jackfruit|jak fruit|waraka'],
+ ['papaya', 169926, 'Papaya', 'raw', '0.47,0.26,10.82,43,7.82,1.7,20,0.25,182,8,0.08,0,0.081', {piece:157, cup:145}, 'papaya|papaw|gaslabu'],
+ ['pineapple', 169124, 'Pineapple', 'raw', '0.54,0.12,13.12,50,9.85,1.4,13,0.29,109,1,0.12,0,0.009', {slice:84, cup:165}, 'pineapple|annasi'],
+ ['orange', 169097, 'Orange', 'raw', '0.94,0.12,11.75,47,9.35,2.4,40,0.1,181,0,0.07,0,0.015', {piece:131, small:96, large:184}, 'orange|dodam'],
+ ['watermelon', 167765, 'Watermelon', 'raw', '0.61,0.15,7.55,30,6.2,0.4,7,0.24,112,1,0.1,0,0.016', {slice:286, cup:152}, 'watermelon|water melon'],
+ ['cheese', 173414, 'Cheese, cheddar', 'as sold', '22.87,33.31,3.37,403,0.48,0,710,0.14,76,653,3.64,1.1,18.867', {slice:28, cup:113}, 'cheese|cheddar', 'approx'],
+ ['cashew', 170162, 'Cashew nuts', 'as sold', '18.22,43.85,30.19,553,5.91,3.3,37,6.68,660,12,5.78,0,7.783', {}, 'cashew|cashew nut|cadju'],
+ ['almonds', 170567, 'Almonds', 'as sold', '21.15,49.93,21.55,579,4.35,12.5,269,3.71,733,1,3.12,0,3.802', {piece:1.2, cup:143}, 'almond'],
  ['salt', 173468, 'Salt', 'as sold', '0,0,0,0,0,0,24,0.33,8,38758,0.1,0,0', {tsp:6}, 'salt'],
 ];
 
@@ -842,6 +871,7 @@ const USDA_FOODS = [
 const DISH_RECIPES = [
  ['chicken-curry', 'Chicken curry', [['chicken-raw',500],['coconutmilk',200],['oil',15],['onion',100],['tomato',80],['salt',8]], 750, {cup:240, serving:120, piece:60}, 'chicken curry|kukul mas curry|kukul mas'],
  ['fish-curry', 'Fish curry', [['tuna',400],['coconutmilk',150],['oil',10],['onion',80],['salt',7]], 600, {cup:240, serving:120, piece:60}, 'fish curry|malu curry|maalu|ambul thiyal'],
+ ['prawn-curry', 'Prawn curry', [['prawn-raw',400],['coconutmilk',150],['oil',10],['onion',80],['salt',7]], 600, {cup:240, serving:120}, 'prawn curry|isso curry|isso hodi'],
  ['dhal', 'Dhal curry (parippu)', [['lentils-raw',200],['coconutmilk',150],['oil',10],['onion',50],['salt',6]], 750, {cup:240, serving:100, tbsp:15}, 'dhal|dal|dhal curry|parippu|lentil curry'],
  ['polsambol', 'Pol sambol', [['coconut',200],['onion',40],['salt',4]], 240, {tbsp:12, serving:30}, 'pol sambol|coconut sambol|sambol'],
  ['kottu', 'Chicken kottu', [['flour',150],['oil',30],['egg-raw',100],['chicken-raw',150],['carrot',80],['onion',80],['salt',6]], 600, {plate:450, serving:450}, 'kottu|koththu|kothu|chicken kottu'],
@@ -900,6 +930,7 @@ function builtInFoods() {
   return out;
 }
 const BUILT_IN = builtInFoods();
+BUILT_IN.find(f => f.id === 'b-instantnoodles').note = 'General instant noodles, dry weight. For your brand, scan the packet or search online.';
 
 // A saved recipe record as a food. One serving = cooked weight / servings.
 const recipeFood = r => ({id:r.id, name:r.name, state:'cooked', per100:recipePer100(r.items, r.cookedG), partial:recipeGaps(r.items),
@@ -911,17 +942,22 @@ const recipeFood = r => ({id:r.id, name:r.name, state:'cooked', per100:recipePer
 const NUM_WORDS = {a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, half:0.5, quarter:0.25};
 const UNIT_WORDS = {g:'g', gram:'g', grams:'g', gm:'g', kg:'kg', ml:'ml', l:'l', litre:'l', liter:'l', cup:'cup', cups:'cup', tbsp:'tbsp', tablespoon:'tbsp', tablespoons:'tbsp',
   tsp:'tsp', teaspoon:'tsp', teaspoons:'tsp', spoon:'tbsp', spoons:'tbsp', piece:'piece', pieces:'piece', pc:'piece', pcs:'piece', slice:'slice', slices:'slice', plate:'plate', plates:'plate',
-  glass:'glass', glasses:'glass', serving:'serving', servings:'serving', portion:'serving', portions:'serving'};
+  glass:'glass', glasses:'glass', pack:'pack', packs:'pack', packet:'pack', packets:'pack', pkt:'pack', pkts:'pack', serving:'serving', servings:'serving', portion:'serving', portions:'serving'};
 const STATE_WORDS = {raw:'raw', uncooked:'raw', dry:'dry', dried:'dry', boiled:'cooked', cooked:'cooked', steamed:'cooked', fried:'cooked', roasted:'cooked', grilled:'cooked', drained:'drained', baked:'cooked'};
 
 const singular = w => w.length > 3 && /oes$/.test(w) ? w.slice(0, -2) : w.length > 2 && /s$/.test(w) && !/(ss|us|is)$/.test(w) && w !== 'oats' ? w.slice(0, -1) : w;
 const words = text => String(text).toLowerCase().replace(/[^a-z0-9. /]/g, ' ').split(/\s+/).filter(Boolean).map(singular);
 
+// "boiled and cooked potatoes" is one food: join two cooking words that open a description.
+const STATE_ALT = Object.keys(STATE_WORDS).join('|');
+const STATE_PAIR = new RegExp(`(^\\s*|[,;\\n+]\\s*|\\d\\s*(?:(?:kg|grams?|gm|g)\\b)?\\s*|\\b(?:of|pieces?|pcs?|cups?)\\s+)(${STATE_ALT})\\s*(?:and\\b|&)\\s*(?=(?:${STATE_ALT})\\b)`, 'gi');
+
 function splitMeal(text) {
-  return String(text || '').replace(/(\d),(\d{3})\b/g, '$1$2')
+  return String(text || '').replace(/(\d),(\d{3})\b/g, '$1$2').replace(STATE_PAIR, '$1$2 ')
     .split(/,|;|\n|\+|&|\band\b|\bwith\b|\bplus\b/i).map(s => s.trim()).filter(Boolean);
 }
 
+const SIZE_WORDS = ['tiny','small','medium','large'];
 const NUM_RE = '(\\d*\\.?\\d+)', UNIT_RE = '(' + Object.keys(UNIT_WORDS).join('|') + ')';
 const TIMES_BEFORE = new RegExp(`${NUM_RE}\\s*[x×*]\\s*${NUM_RE}\\s*${UNIT_RE}\\b`, 'g');   // "2 x 60g"
 const TIMES_AFTER = new RegExp(`${NUM_RE}\\s*${UNIT_RE}\\s*[x×*]\\s*${NUM_RE}`, 'g');        // "60g x 2"
@@ -936,7 +972,9 @@ function parsePart(part) {
     .replace(TIMES_BEFORE, (m, n, v, u) => `${n * v} ${u}`).replace(TIMES_AFTER, (m, v, u, n) => `${v * n} ${u}`)
     .replace(/(\d)\s*[x×*](?=\s)/g, '$1')
     .replace(/(\d)\s*(kg|grams?|gm|g|ml|l)\b/g, '$1 $2 ').replace(/\bof\b/g, ' ').replace(/\bhalf (a|an)\b/g, 'half');
-  const tokens = s.replace(/\.(?!\d)/g, ' ').replace(/[^a-z0-9. ]/g, ' ').split(/\s+/).filter(t => t && !['small','medium','large','some','the','my'].includes(t));
+  const all = s.replace(/\.(?!\d)/g, ' ').replace(/[^a-z0-9. ]/g, ' ').split(/\s+/);
+  const size = all.find(t => SIZE_WORDS.includes(t)) || '';
+  const tokens = all.filter(t => t && !SIZE_WORDS.includes(t) && !['some','the','my'].includes(t));
   const amounts = [];
   tokens.forEach((t, i) => {
     const digit = /^\d*\.?\d+$/.test(t), n = digit ? +t : NUM_WORDS[t];
@@ -955,8 +993,11 @@ function parsePart(part) {
     if (STATE_WORDS[t]) state = STATE_WORDS[t];
     rest.push(t);
   });
-  return {text:part.trim(), qty:pick ? pick.n : null, um, state, clash:!!(pick && pick.unit && others.some(a => !a.article)), words:rest.map(singular)};
+  return {text:part.trim(), qty:pick ? pick.n : null, um, size, state, clash:!!(pick && pick.unit && others.some(a => !a.article)), words:rest.map(singular)};
 }
+
+// A dish named by one of these is not its ingredient: "cheese kottu" must not be read as cheese.
+const DISH_WORDS = ['curry','kottu','soup','juice'];
 
 // Best food for some words. A food matches when all words of one of its names are present.
 // The longest such name wins; a state word that contradicts the food rules it out.
@@ -965,31 +1006,51 @@ function findFood(q, foods) {
   const scored = [];
   for (const f of foods) {
     if (q.state && f.state !== 'as sold' && (q.state === 'cooked') !== (f.state === 'cooked' || f.state === 'drained') && q.state !== f.state) continue;
-    let best = 0, exact = false;
+    let best = 0, exact = false, extra = [];
     for (const name of f.aliases || [f.name]) {
       const need = words(name);
       if (!need.length || !need.every(w => have.has(w))) continue;
       const left = q.words.filter(w => !need.includes(w) && !STATE_WORDS[w]);
       // Cooking words only break ties: "boiled potato" must not beat "sweet potato".
       const score = need.filter(w => !STATE_WORDS[w]).join('').length * 10 + need.filter(w => STATE_WORDS[w]).length - left.join('').length;
-      if (score > best) { best = score; exact = !left.length; }
+      if (score > best) { best = score; exact = !left.length; extra = left; }
     }
-    if (best > 0) scored.push({food:f, score:best + (f.mine ? 1 : 0), exact});
+    if (best > 0) scored.push({food:f, score:best + (f.mine ? 1 : 0), exact, dish:extra.some(w => DISH_WORDS.includes(w))});
   }
   // Without a state word, the cooked form comes first.
   scored.sort((a, b) => b.score - a.score || (a.food.state === 'cooked' ? 0 : 1) - (b.food.state === 'cooked' ? 0 : 1));
   return scored;
 }
 
+// Which of a food's measures a count refers to ("5 prawns" -> piece, "4 pieces of potato" -> chunk).
+function portionKey(food, um, size) {
+  const p = food.portions || {};
+  if (um === 'g' || um === 'kg' || um === 'ml' || um === 'l') return '';
+  if ((!um || um === 'piece') && size && p[size]) return size;
+  if (um === 'piece' && p.chunk) return 'chunk';
+  if (um) return p[um] ? um : um === 'slice' && p.piece ? 'piece' : um === 'glass' && p.cup ? 'cup' : um === 'pack' && food.mine && p.serving ? 'serving' : '';
+  return p.piece ? 'piece' : p.serving ? 'serving' : p.pack ? 'pack' : p.cup ? 'cup' : '';
+}
+
+// The measure meant when a packet food is named with no amount: its serving if the label has one, else the packet.
+const bareUnit = food => { const p = food.portions || {}; return p.pack ? (p.serving ? 'serving' : 'pack') : ''; };
+
 // How many grams a quantity of a food is, or null when that food has no such measure.
-function gramsFor(food, qty, um) {
+function gramsFor(food, qty, um, size) {
   const p = food.portions || {};
   if (um === 'g') return qty;
   if (um === 'kg') return qty * 1000;
   if (um === 'ml' || um === 'l') { const d = p.ml || (p.cup && p.cup > 200 && p.cup < 260 ? p.cup / 240 : 0); return d ? qty * d * (um === 'l' ? 1000 : 1) : null; }
-  if (um) return p[um] ? qty * p[um] : um === 'slice' && p.piece ? qty * p.piece : um === 'glass' && p.cup ? qty * p.cup : null;
-  const each = p.piece || p.serving;
-  return each ? qty * each : p.cup ? qty * p.cup : null;
+  const key = portionKey(food, um, size);
+  return key ? qty * p[key] : null;
+}
+
+// The person's own weight for one of a food's measures, learnt from grams they typed over a counted line.
+// Returns null when the number is too far from the standard one to be a portion size.
+function learntSize(food, line) {
+  if (!line.typed || !line.key || !(line.qty > 0) || !(line.g > 0)) return null;
+  const std = (food.portions || {})[line.key], each = Math.round(line.g / line.qty * 10) / 10;
+  return std > 0 && each >= std / 4 && each <= std * 4 && Math.abs(each - std) >= 0.5 ? {key:line.key, g:each} : null;
 }
 
 function mealItem(food, g, extra) {
@@ -1000,17 +1061,23 @@ function mealItem(food, g, extra) {
 function parseMeal(text, foods) {
   return splitMeal(text).map(part => {
     const q = parsePart(part), hits = findFood(q, foods);
-    if (!hits.length || (!hits[0].exact && hits[0].score < 25)) {
+    if (!hits.length || (!hits[0].exact && (hits[0].score < 25 || hits[0].dish))) {
       return {text:q.text, food:null, g:q.um === 'g' ? q.qty : null, ask:/curry/.test(q.text) ? 'Which curry? Pick a food.' : 'Not in the list. Pick a food or add it.'};
     }
     const food = hits[0].food;
-    const g = q.qty === null && !q.um ? null : gramsFor(food, q.qty === null ? 1 : q.qty, q.um);
-    const line = {text:q.text, food, g, um:q.um, qty:q.qty, others:hits.slice(1, 4).map(h => h.food.id)};
+    // A bare packet food ("kottu mee") means one serving or packet.
+    const bare = q.qty === null && !q.um, um = bare ? bareUnit(food) : q.um;
+    const count = q.qty === null ? 1 : q.qty, g = bare && !um ? null : gramsFor(food, count, um, q.size);
+    const line = {text:q.text, food, g, um, qty:g === null ? q.qty : count, key:g === null ? '' : portionKey(food, um, q.size), others:hits.slice(1, 4).map(h => h.food.id)};
     line.estimated = g !== null && q.um !== 'g' && q.um !== 'kg';
+    const own = !!(food.myG && food.myG[line.key]);
     if (g === null) line.ask = 'How many grams?';
     else if (q.clash) line.ask = `Two amounts given. Used ${q.qty} ${q.um}: check it.`;
+    else if (line.key === 'chunk' && !own) line.ask = `Each piece counted as a quarter potato, about ${food.portions.chunk} g. Type the grams if yours differ.`;
     else if (!q.state && hits.some(h => h.food !== food && h.food.state !== food.state && h.score === hits[0].score)) line.ask = `Assumed ${food.state}. Change it if not.`;
     else if (!hits[0].exact) line.ask = 'Check this is the right food.';
+    else if (food.note) line.ask = food.note;
+    if (own) line.yours = true;
     return line;
   });
 }
@@ -1084,6 +1151,23 @@ function cheapestProtein(foods, prices, prefs, need, kcalLeft, maxLkr) {
     p += f.per100.p * g / 100; kcal += f.per100.kcal * g / 100; lkr += rate * g;
   }
   return {picks, p, kcal, lkr, short:Math.max(0, need - p)};
+}
+
+// ---------- online packet foods (Open Food Facts) ----------
+
+// One search result -> the fields of a new food, per 100 g. null without a name and calories.
+function offFood(x) {
+  const n = (x && x.nutriments) || {};
+  // Public entries hold typing mistakes: a value that cannot exist in 100 g stays unknown.
+  const val = (k, max = 100) => n[k] !== '' && n[k] !== null && Number.isFinite(+n[k]) && +n[k] >= 0 && +n[k] <= max ? +n[k] : null;
+  const kcal = val('energy-kcal_100g', 900) ?? (val('energy_100g', 3766) !== null ? val('energy_100g', 3766) / 4.184 : null);
+  const title = String((x && x.product_name) || '').trim();
+  if (!title || kcal === null) return null;
+  const brand = String([].concat(x.brands || [])[0] || '').split(',')[0].replace(/^[a-z]{2}:/, '').replace(/-/g, ' ').trim();
+  const name = (brand && !title.toLowerCase().includes(brand.toLowerCase()) ? title + ', ' + brand : title).slice(0, 80);
+  const na = val('sodium_100g', 40);   // pure salt holds about 39 g
+  return {code:String(x.code || '').replace(/\D/g, ''), name, pack:+x.product_quantity > 0 ? +x.product_quantity : null, serving:+x.serving_quantity > 0 ? +x.serving_quantity : null,
+    per100:{kcal, p:val('proteins_100g'), c:val('carbohydrates_100g'), f:val('fat_100g'), fib:val('fiber_100g'), sug:val('sugars_100g'), sat:val('saturated-fat_100g'), na:na === null ? null : na * 1000}};
 }
 
 // Pasted label text (iPhone Live Text) -> per 100 g values. Only what is clearly written is filled in.
@@ -3333,7 +3417,7 @@ Store.init().then(() => {
 });
 
 /* ---------------- food, daily logs, body, reviews (screens) ---------------- */
-const APP_VERSION = '2.2.3', APP_DATE = '1 Jan 2027';
+const APP_VERSION = '2.3.0', APP_DATE = '1 Jan 2027';
 Object.assign(I, {
   dumb:'<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>',
   food:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 4-3 7 0 2 1 3 3 3v8"/>',
@@ -3359,7 +3443,8 @@ const by = (list, key) => list.reduce((o, x) => { o[x[key]] = x; return o; }, {}
 const prefs = () => by(Store.of('pref'), 'foodId');
 function foods() {
   const mine = Store.of('food').map(f => ({...f, mine:true})), recipes = Store.of('recipe').map(recipeFood).map(f => ({...f, mine:true}));
-  return mine.concat(recipes, BUILT_IN);
+  const pf = prefs();
+  return mine.concat(recipes, BUILT_IN).map(f => pf[f.id] && pf[f.id].myG ? {...f, myG:pf[f.id].myG, portions:{...f.portions, ...pf[f.id].myG}} : f);
 }
 const foodById = id => foods().find(f => f.id === id) || null;
 function prices() {
@@ -3505,6 +3590,17 @@ function vFood() {
 }
 
 /* ---------- meal builder ---------- */
+const usualGrams = f => f.portions.serving || f.portions.piece || f.portions.pack || f.portions.cup || 100;
+function setLine(l, i, f) {
+  // Typed words are read again for a missed line, or a packet line being swapped for the exact brand.
+  const old = l.st.lines[i], q = old && old.text && !old.typed && (!old.food || old.key === 'pack') ? parsePart(old.text) : null;
+  let line;
+  if (q) { const um = q.qty === null && !q.um ? bareUnit(f) : q.um, count = q.qty === null ? 1 : q.qty, g = q.qty === null && !um ? usualGrams(f) : gramsFor(f, count, um, q.size);
+    line = {text:old.text, food:f, g:g === null ? null : Math.round(g * 10) / 10, um, qty:count, key:g === null ? '' : portionKey(f, um, q.size), estimated:g !== null && um !== 'g' && um !== 'kg'}; }
+  else line = {food:f, g:old && old.g > 0 ? old.g : Math.round(usualGrams(f))};
+  if (i < 0) l.st.lines.push(line); else l.st.lines[i] = line;
+  l.rerender();
+}
 const lineFromItem = i => ({food:{id:i.foodId, name:i.name, per100:i.per100, state:i.state, src:i.src, quality:i.quality, partial:i.partial, portions:(foodById(i.foodId) || {}).portions || {}}, g:i.g, um:i.um, qty:i.qty});
 function openMeal(opts = {}) {
   const at = opts.at || Date.now();
@@ -3533,7 +3629,8 @@ function mealLayer(l) {
       <input class="grams" data-i="${i}" inputmode="decimal" value="${x.g === null || x.g === undefined ? '' : x.g}" placeholder="g" aria-label="Grams"><span>g</span>
       <button class="icon-btn" data-act="lineDel" data-i="${i}" aria-label="Remove">${ic('x')}</button></div>
     ${x.food ? `<div class="chips">${Object.entries(x.food.portions || {}).filter(([u]) => u !== 'ml').map(([u, g]) => `<button class="chip" data-act="linePortion" data-i="${i}" data-g="${g}">+1 ${esc(u)} (${Math.round(g)} g)</button>`).join('')}<button class="chip" data-act="lineHalf" data-i="${i}">Half</button></div>` : ''}
-    <p class="small muted"><span class="ln-n" data-i="${i}">${lineNumbers(x)}</span>${x.food ? ` · ${esc(x.estimated ? 'Estimated portion' : x.food.quality || 'Insufficient information')}` : ''}${x.ask ? ` · <b class="ask">${esc(x.ask)}</b>` : ''}</p></div>`).join('')}
+    <p class="small muted"><span class="ln-n" data-i="${i}">${lineNumbers(x)}</span>${x.food ? ` · ${esc(x.yours ? 'Your usual size' : x.estimated ? 'Estimated portion' : x.food.quality || 'Insufficient information')}` : ''}${x.ask ? ` · <b class="ask">${esc(x.ask)}</b>` : ''}</p>
+    ${!x.food || x.food.id === 'b-instantnoodles' ? `<div class="chips"><button class="chip" data-act="lineOnline" data-i="${i}">Search packet foods online</button></div>` : ''}</div>`).join('')}
   <div class="row"><button class="btn sm" data-act="linePick" data-i="-1">${ic('plus')} Add food</button></div>
   <div id="mealSum">${mealSummary(st)}</div>
   <div class="grid3">
@@ -3552,9 +3649,21 @@ async function saveMealFrom(st, status) {
   const eatingPlan = was && was.status === 'planned' && status === 'eaten';
   const meal = {id:st.id, day:st.day, at:eatingPlan ? Date.now() : st.at, slot:st.slot, status, name:st.name.trim() || mealName(items), items};
   if (await Store.put('meal', st.id, meal)) {
+    const learnt = await rememberSizes(st.lines);
     popLayer(); foodView = meal.day === foodDay() ? null : meal.day; render();
-    toastUndo(status === 'eaten' ? 'Meal logged' : 'Meal planned', () => Store.put('meal', meal.id, was));
+    toastUndo((status === 'eaten' ? 'Meal logged' : 'Meal planned') + (learnt.length ? `. Remembered ${learnt.join(', ')}` : ''), () => Store.put('meal', meal.id, was));
   }
+}
+async function rememberSizes(lines) {
+  const done = [];
+  for (const x of lines) {
+    const food = x.food && foodById(x.food.id), size = food && learntSize(food, x);
+    if (!size) continue;
+    const id = 'pref:' + food.id, old = Store.of('pref').find(p => p.foodId === food.id) || {};
+    if (await Store.put('pref', id, {...old, id, foodId:food.id, myG:{...old.myG, [size.key]:size.g}})) done.push(`1 ${size.key} ${food.name.split(',')[0]} = ${size.g} g`);
+    x.typed = false;
+  }
+  return done;
 }
 function openFoodSearch(onPick, q = '') {
   pushLayer(l => {
@@ -3564,7 +3673,7 @@ function openFoodSearch(onPick, q = '') {
     const list = foods().filter(f => have.every(w => (f.aliases || []).concat(f.name).some(a => a.toLowerCase().includes(w)))).sort((a, b) => rank(a) - rank(b)).slice(0, 40);
     return `${head('Pick a food')}<input id="foodq" class="inp" type="search" value="${esc(l.st.q)}" placeholder="Search foods" autofocus aria-label="Search foods">
       <div id="foodlist">${list.map(f => `<button class="libitem" data-act="chooseFood" data-id="${f.id}"><span class="nm">${pf[f.id] && pf[f.id].fav ? '★ ' : ''}${esc(f.name)}</span><span class="meta"><span>${n0(f.per100.kcal || 0)} kcal · ${n1(f.per100.p)} g protein per 100 g</span></span></button>`).join('') || '<p class="muted">Nothing matches.</p>'}</div>
-      <div class="pfoot"><button class="btn" data-act="newFood">Add a new food</button></div>`;
+      <div class="pfoot"><button class="btn" data-act="searchOnline">Search packet foods online</button><button class="btn" data-act="newFood">Add a new food</button></div>`;
   }, {cls:'wide', st:{q, onPick, form:true}});
 }
 
@@ -3605,18 +3714,41 @@ function openFoodInfo(id) {
     <label class="check"><input type="checkbox" name="have" ${x.have ? 'checked' : ''}> I have this / can get it easily</label>
     <label class="check"><input type="checkbox" name="fav" ${x.fav ? 'checked' : ''}> Favourite</label>
     <label class="check"><input type="checkbox" name="dislike" ${x.dislike ? 'checked' : ''}> Never suggest this</label>
+    ${x.myG ? `<label class="check"><input type="checkbox" name="forget"> Forget my sizes (${Object.entries(x.myG).map(([u, g]) => `1 ${esc(u)} = ${g} g`).join(', ')})</label>` : ''}
     <input type="hidden" name="foodId" value="${id}">
     ${own ? `<button type="button" class="btn ghost danger" data-act="delFood" data-id="${id}">Delete this food</button>` : ''}`, 'pref');
 }
-function openNewFood() {
-  sheetForm('New food', `<label class="field"><span>Barcode (optional)</span><input name="barcode" inputmode="numeric"></label><button type="button" class="btn" data-act="barcode">Look up barcode</button>
+function openNewFood(pre = {}) {
+  const v = k => pre.per100 && typeof pre.per100[k] === 'number' ? Math.round(pre.per100[k] * 10) / 10 : '';
+  const num1 = (label, k) => numField(label, k, v(k));
+  sheetForm('New food', `<label class="field"><span>Barcode (optional)</span><input name="barcode" inputmode="numeric" value="${esc(pre.code || '')}"></label><button type="button" class="btn" data-act="barcode">Look up barcode</button>
     <label class="field"><span>Or paste label text (iPhone: Live Text, Copy)</span><textarea name="label" rows="3" class="inp"></textarea></label><button type="button" class="btn" data-act="readLabel">Fill from text</button>
-    ${field('Name', 'name', '', 'required maxlength="80"')}
+    ${field('Name', 'name', pre.name || '', 'required maxlength="80"')}
+    ${field('Also called (what you type, commas)', 'also', pre.also || '', 'maxlength="120" placeholder="kottu mee, maggi"')}
     ${pick('State', 'state', 'as sold', [['as sold','As sold'],['cooked','Cooked'],['raw','Raw'],['dry','Dry'],['drained','Drained']])}
-    <div class="grid2f">${numField('Values below are per (g)', 'basis', 100, 'required')}${numField('One serving (g)', 'serving', '')}
-    ${numField('Calories', 'kcal', '')}${numField('Protein g', 'p', '')}${numField('Carbs g', 'c', '')}${numField('Fat g', 'f', '')}${numField('Fibre g', 'fib', '')}${numField('Sugar g', 'sug', '')}${numField('Saturated fat g', 'sat', '')}${numField('Sodium mg', 'na', '')}</div>
-    <p class="small muted">Leave a box empty if the label does not say. Empty means unknown, not zero.</p><p class="small" id="foodMsg"></p>
-    <input type="hidden" name="quality" value="Manufacturer label">`, 'food');
+    <div class="grid2f">${numField('Values below are per (g)', 'basis', 100, 'required')}${numField('One serving or piece (g)', 'serving', pre.serving || '')}${numField('Whole packet (g)', 'pack', pre.pack || '')}
+    ${num1('Calories', 'kcal')}${num1('Protein g', 'p')}${num1('Carbs g', 'c')}${num1('Fat g', 'f')}${num1('Fibre g', 'fib')}${num1('Sugar g', 'sug')}${num1('Saturated fat g', 'sat')}${num1('Sodium mg', 'na')}</div>
+    <p class="small muted">Leave a box empty if the label does not say. Empty means unknown, not zero.</p><p class="small" id="foodMsg">${pre.code ? 'From Open Food Facts (typed in by the public). Check against your packet, then save.' : ''}</p>
+    <input type="hidden" name="quality" value="${pre.code ? 'Approximate match' : 'Manufacturer label'}">`, 'food', 'Save', {onSaved:pre.onSaved});
+}
+/* ---------- online packet foods ---------- */
+function openOnline(query, onPick) {
+  const l = pushLayer(l => `${head('Search packet foods')}<input id="onq" class="inp" type="search" value="${esc(l.st.q)}" placeholder="Brand and food, e.g. maggi noodles" aria-label="Brand and food">
+    <button class="btn primary wide" data-act="onlineGo">Search online</button><p class="small muted">${esc(l.st.msg)}</p>
+    <div>${l.st.results.map((r, i) => `<button class="libitem" data-act="onlinePick" data-i="${i}"><span class="nm">${esc(r.name)}</span><span class="meta"><span>${n0(r.per100.kcal)} kcal · ${n1(r.per100.p)} g protein per 100 g${r.pack ? ` · ${n0(r.pack)} g pack` : ''}</span></span></button>`).join('')}</div>
+    <p class="small muted">Your search words go to Open Food Facts. The public types its numbers in (ODbL), so match the pack size and check your packet.</p>`, {cls:'wide', st:{q:query, results:[], msg:'', onPick, form:true}});
+  if (query) searchPackets(l);
+}
+async function searchPackets(l) {
+  const q = l.st.q.trim(), show = (msg, results = []) => { if (top() !== l || l.st.q.trim() !== q) return; l.st.msg = msg; l.st.results = results; l.rerender(); };
+  if (q.length < 3) { show('Type at least 3 letters.'); return; }
+  show('Searching...');
+  try {
+    const r = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=24&fields=code,product_name,brands,nutriments,product_quantity,serving_quantity`);
+    if (!r.ok) throw new Error(r.status);
+    const found = ((await r.json()).hits || []).map(offFood).filter(Boolean).slice(0, 12);
+    show(found.length ? '' : 'Nothing with calories found. Try fewer words, or add it from the barcode or label.', found);
+  } catch (e) { show('Could not reach Open Food Facts. Check the connection, or add it from the barcode or label.'); }
 }
 function openRecipes() {
   pushLayer(() => `${head('Recipes')}${Store.of('recipe').map(r => { const f = recipeFood(r), g = f.portions.serving, items = [{g, per100:f.per100, partial:f.partial}], t = sumItems(items); return `<div class="card stack"><b>${esc(r.name)}</b>
@@ -3889,15 +4021,18 @@ Object.assign(ACT, {
   goFood:() => { location.hash = 'food'; },
   foodDay:el => { const d = shiftDay(foodView || foodDay(), +el.dataset.d); foodView = d >= foodDay() ? null : d; render(); },
   readMeal:() => { const text = $('#mealText').value.trim(); if (!text) { toast('Type what you ate first.'); $('#mealText').focus(); return; } openMeal({lines:parseMeal(text, foods())}); },
-  searchMeal:() => openFoodSearch(f => openMeal({lines:[{food:f, g:Math.round(f.portions.serving || f.portions.piece || f.portions.cup || 100)}]})),
-  linePick:el => { const l = layerLine(), i = +el.dataset.i; openFoodSearch(f => {
-    const old = l.st.lines[i];
-    const g = old && old.g !== null && old.g !== undefined ? old.g : old && old.food === null && old.text ? gramsFor(f, parsePart(old.text).qty || 1, parsePart(old.text).um) : Math.round(f.portions.serving || f.portions.piece || f.portions.cup || 100);
-    const line = {food:f, g:g === null ? null : Math.round(g * 10) / 10}; if (i < 0) l.st.lines.push(line); else l.st.lines[i] = line; l.rerender(); }); },
+  searchMeal:() => openFoodSearch(f => openMeal({lines:[{food:f, g:Math.round(usualGrams(f))}]})),
+  linePick:el => { const l = layerLine(), i = +el.dataset.i; openFoodSearch(f => setLine(l, i, f)); },
+  lineOnline:el => { const l = layerLine(), i = +el.dataset.i, old = l.st.lines[i];
+    openOnline(old.text ? parsePart(old.text).words.join(' ') : 'instant noodles', f => setLine(l, i, f)); },
+  searchOnline:() => { const l = top(), pickIt = l.st.onPick, q = l.st.q; openOnline(q, f => { popLayer(); pickIt(f); }); },
+  onlineGo:() => searchPackets(top()),
+  onlinePick:el => { const l = top(), r = l.st.results[+el.dataset.i]; if (!r) return;
+    openNewFood({...r, serving:r.serving === r.pack ? null : r.serving, also:l.st.q, onSaved:f => { popLayer(); l.st.onPick(f); }}); },
   chooseFood:el => { const l = top(), f = foodById(el.dataset.id); popLayer(); if (f) l.st.onPick(f); },
   lineDel:el => { const l = layerLine(); l.st.lines.splice(+el.dataset.i, 1); l.rerender(); },
-  linePortion:el => { const l = layerLine(), x = l.st.lines[+el.dataset.i]; x.g = Math.round(((x.g || 0) + +el.dataset.g) * 10) / 10; x.um = ''; x.estimated = true; x.ask = ''; l.rerender(); },
-  lineHalf:el => { const l = layerLine(), x = l.st.lines[+el.dataset.i]; if (x.g > 0) { x.g = Math.round(x.g * 5) / 10; l.rerender(); } },
+  linePortion:el => { const l = layerLine(), x = l.st.lines[+el.dataset.i]; x.g = Math.round(((x.g || 0) + +el.dataset.g) * 10) / 10; x.um = ''; x.estimated = true; x.ask = ''; x.typed = false; x.yours = false; l.rerender(); },
+  lineHalf:el => { const l = layerLine(), x = l.st.lines[+el.dataset.i]; if (x.g > 0) { x.g = Math.round(x.g * 5) / 10; x.typed = false; l.rerender(); } },
   saveMeal:async el => { el.disabled = true; await saveMealFrom(top().st, el.dataset.status); el.disabled = false; },
   saveUsual:async () => { const st = top().st, items = lineItems(st.lines); if (!items.length) { toast('Add at least one food with grams.'); return; }
     if (await Store.put('saved', 'sv-' + uid(), {name:st.name.trim() || mealName(items), items})) toast('Saved to usual meals.'); },
@@ -3936,7 +4071,7 @@ Object.assign(ACT, {
       const n = r.product.nutriments || {}, set = (k, v) => { if (typeof v === 'number') f[k].value = Math.round(v * 10) / 10; };
       f.elements.name.value = [r.product.product_name, r.product.brands].filter(Boolean).join(', ').slice(0, 80);
       f.basis.value = 100; set('kcal', n['energy-kcal_100g']); set('p', n.proteins_100g); set('c', n.carbohydrates_100g); set('f', n.fat_100g); set('fib', n.fiber_100g); set('sug', n.sugars_100g); set('sat', n['saturated-fat_100g']);
-      if (typeof n.sodium_100g === 'number') set('na', n.sodium_100g * 1000);
+      if (n.sodium_100g <= 40) set('na', n.sodium_100g * 1000);
       f.quality.value = 'Approximate match';
       msg.textContent = 'Filled from Open Food Facts (crowd-sourced, ODbL). Check it against the packet.';
     } catch (e) { msg.textContent = 'Could not reach Open Food Facts.'; }
@@ -3989,14 +4124,17 @@ const FORMS = {
     const id = 'sl-' + uid(); await Store.put('sleep', id, {id, day:dayOf(end), start, end, quality:num(d.quality) || null, hr:num(d.hr)}); done('Sleep saved'); },
   supp:async f => { const d = formData(f); if (!d.name.trim()) return; await saveProf({supps:prof().supps.concat([{name:d.name.trim(), dose:d.dose.trim()}])}); done('Added'); },
   pref:async f => { const d = formData(f), id = 'pref:' + d.foodId;
-    await Store.put('pref', id, {id, foodId:d.foodId, lkr:num(d.lkr), packG:num(d.packG), maxG:num(d.maxG), have:!!d.have, fav:!!d.fav, dislike:!!d.dislike}); done('Saved'); },
+    const old = Store.of('pref').find(x => x.id === id);
+    await Store.put('pref', id, {...(old && old.myG && !d.forget ? {myG:old.myG} : {}), id, foodId:d.foodId, lkr:num(d.lkr), packG:num(d.packG), maxG:num(d.maxG), have:!!d.have, fav:!!d.fav, dislike:!!d.dislike}); done('Saved'); },
   food:async f => { const d = formData(f), basis = num(d.basis), name = d.name.trim();
     if (!name || !(basis > 0)) { toast('A name and the basis weight are needed.'); return; }
     const per100 = {}; for (const k of NUTS) { const v = d[k] === undefined ? null : num(d[k]); per100[k] = v === null ? null : v * 100 / basis; }
     if (per100.kcal === null) { toast('Enter the calories.'); return; }
-    const id = 'f-' + uid(), serving = num(d.serving);
-    const ok = await Store.put('food', id, {id, name, state:d.state, per100, portions:serving > 0 ? {serving} : {}, aliases:[name.toLowerCase()], src:d.barcode ? 'Barcode ' + d.barcode.replace(/\D/g, '') : 'Label typed by me', quality:d.quality});
-    if (!ok) return; done('Food added'); const under = top(); if (under && under.st.onPick) under.rerender(); },
+    const id = 'f-' + uid(), serving = num(d.serving), pack = num(d.pack), st = top().st;
+    const aliases = [name, ...String(d.also || '').split(',')].map(x => x.trim().toLowerCase()).filter(Boolean);
+    const ok = await Store.put('food', id, {id, name, state:d.state, per100, portions:{...(serving > 0 ? {serving} : {}), ...(pack > 0 ? {pack} : {})}, aliases, src:d.barcode ? 'Barcode ' + d.barcode.replace(/\D/g, '') : 'Label typed by me', quality:d.quality});
+    if (!ok) return; done('Food added');
+    if (st.onSaved) st.onSaved(foodById(id)); else { const under = top(); if (under && under.st.onPick) under.rerender(); } },
   profile:async f => { const d = formData(f);
     if (['incBar', 'incDb', 'incStack'].some(k => num(d[k]) > MAX_STEP)) { toast(`A weight jump is at most ${MAX_STEP} kg. Enter the smallest amount you can add, not the weight you lift.`); return; }
     const changes = {name:d.name.trim(), born:d.born, heightCm:num(d.heightCm), sex:d.sex, activity:+d.activity, goal:d.goal, dayStart:+d.dayStart, steps:num(d.steps) || 8000, waterMl:num(d.waterMl) || 2500,
@@ -4015,13 +4153,16 @@ const FORMS = {
 
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.classList.contains('grams')) { const l = layerLine(), x = l && l.st.lines[+t.dataset.i]; if (!x) return; x.g = num(t.value); x.um = ''; x.estimated = false; redrawSum(l);
+  if (t.classList.contains('grams')) { const l = layerLine(), x = l && l.st.lines[+t.dataset.i]; if (!x) return; x.g = num(t.value); x.um = ''; x.estimated = false; x.typed = true; x.yours = false; redrawSum(l);
     const n = l.panel.querySelector(`.ln-n[data-i="${t.dataset.i}"]`); if (n) n.textContent = lineNumbers(x); }
   else if (t.id === 'foodq') { const l = top(); l.st.q = t.value; const box = document.createElement('div'); box.innerHTML = l.render(l); $('#foodlist').innerHTML = box.querySelector('#foodlist').innerHTML; }
+  else if (t.id === 'onq') top().st.q = t.value;
   else if (t.id === 'foodsq') { foodQ = t.value; $('#foodsFound').innerHTML = foodsFound(); }
   else if (t.classList.contains('rc')) { const l = top(), k = t.dataset.k; l.st[k] = k === 'name' ? t.value : num(t.value); redrawSum(l); }
   else if (t.classList.contains('mname')) top().st.name = t.value;
 });
+// The return key on the phone keyboard starts the online search.
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'onq') { e.preventDefault(); e.target.blur(); searchPackets(top()); } });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.classList.contains('mday') && t.value) { const l = top(); l.st.day = t.value; redrawSum(l); }
