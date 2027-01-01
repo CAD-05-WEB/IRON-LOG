@@ -868,7 +868,7 @@ function sumItems(items) {
     for (const k of NUTS) {
       const v = it.per100 && it.per100[k];
       if (typeof v !== 'number' || !(it.g >= 0)) miss[k]++;
-      else total[k] += v * it.g / 100;
+      else { total[k] += v * it.g / 100; if (it.partial && it.partial.includes(k)) miss[k]++; }
     }
   }
   return {total, miss};
@@ -881,6 +881,12 @@ function recipePer100(items, cookedG) {
   return per100;
 }
 
+// Nutrients a recipe knows only in part: its number is "at least".
+function recipeGaps(items) {
+  const {miss} = sumItems(items);
+  return NUTS.filter(k => miss[k] > 0 && items.some(i => i.per100 && typeof i.per100[k] === 'number'));
+}
+
 function builtInFoods() {
   const out = USDA_FOODS.map(([key, fdc, name, state, values, portions, names, q]) => ({
     id:'b-' + key, name, state, per100:nutFrom(values), portions, aliases:names.split('|'),
@@ -888,7 +894,7 @@ function builtInFoods() {
   const by = Object.fromEntries(out.map(f => [f.id.slice(2), f]));
   for (const [key, name, ing, cookedG, portions, names] of DISH_RECIPES) {
     const items = ing.map(([k, g]) => ({g, per100:by[k].per100}));
-    out.push({id:'b-' + key, name, state:'cooked', per100:recipePer100(items, cookedG), portions, aliases:names.split('|'),
+    out.push({id:'b-' + key, name, state:'cooked', per100:recipePer100(items, cookedG), partial:recipeGaps(items), portions, aliases:names.split('|'),
       src:'Estimated recipe from USDA ingredients', quality:'Approximate match'});
   }
   return out;
@@ -896,7 +902,7 @@ function builtInFoods() {
 const BUILT_IN = builtInFoods();
 
 // A saved recipe record as a food. One serving = cooked weight / servings.
-const recipeFood = r => ({id:r.id, name:r.name, state:'cooked', per100:recipePer100(r.items, r.cookedG),
+const recipeFood = r => ({id:r.id, name:r.name, state:'cooked', per100:recipePer100(r.items, r.cookedG), partial:recipeGaps(r.items),
   portions:{serving:r.servings > 0 ? r.cookedG / r.servings : r.cookedG}, aliases:[r.name.toLowerCase()],
   src:'My recipe, version ' + (r.ver || 1), quality:'Measured recipe', lkr:r.lkr > 0 ? r.lkr : null, packG:r.cookedG});
 
@@ -916,22 +922,40 @@ function splitMeal(text) {
     .split(/,|;|\n|\+|&|\band\b|\bwith\b|\bplus\b/i).map(s => s.trim()).filter(Boolean);
 }
 
+const NUM_RE = '(\\d*\\.?\\d+)', UNIT_RE = '(' + Object.keys(UNIT_WORDS).join('|') + ')';
+const TIMES_BEFORE = new RegExp(`${NUM_RE}\\s*[x×*]\\s*${NUM_RE}\\s*${UNIT_RE}\\b`, 'g');   // "2 x 60g"
+const TIMES_AFTER = new RegExp(`${NUM_RE}\\s*${UNIT_RE}\\s*[x×*]\\s*${NUM_RE}`, 'g');        // "60g x 2"
+
 // "two teaspoons of sugar" -> {qty:2, um:'tsp', state:'', words:['sugar']}
+// The number directly before a unit is the amount. clash is true when a second amount disagrees with it.
 function parsePart(part) {
   let s = ' ' + part.toLowerCase() + ' ';
-  s = s.replace(/(\d+)\s*\/\s*(\d+)/g, (m, a, b) => +b ? String(+a / +b) : m).replace(/½/g, ' 0.5 ').replace(/¼/g, ' 0.25 ')
+  s = s.replace(/(\d)\s*½/g, '$1.5').replace(/(\d)\s*¼/g, '$1.25').replace(/½/g, ' 0.5 ').replace(/¼/g, ' 0.25 ')
+    .replace(/(\d+)\s+(\d+)\s*\/\s*(\d+)/g, (m, w, a, b) => +b ? String(+w + a / b) : m)
+    .replace(/(\d+)\s*\/\s*(\d+)/g, (m, a, b) => +b ? String(+a / +b) : m)
+    .replace(TIMES_BEFORE, (m, n, v, u) => `${n * v} ${u}`).replace(TIMES_AFTER, (m, v, u, n) => `${v * n} ${u}`)
+    .replace(/(\d)\s*[x×*](?=\s)/g, '$1')
     .replace(/(\d)\s*(kg|grams?|gm|g|ml|l)\b/g, '$1 $2 ').replace(/\bof\b/g, ' ').replace(/\bhalf (a|an)\b/g, 'half');
-  const tokens = s.replace(/\.(?!\d)/g, ' ').replace(/[^a-z0-9. ]/g, ' ').split(/\s+/).filter(Boolean);
-  let qty = null, um = '', state = '';
+  const tokens = s.replace(/\.(?!\d)/g, ' ').replace(/[^a-z0-9. ]/g, ' ').split(/\s+/).filter(t => t && !['small','medium','large','some','the','my'].includes(t));
+  const amounts = [];
+  tokens.forEach((t, i) => {
+    const digit = /^\d*\.?\d+$/.test(t), n = digit ? +t : NUM_WORDS[t];
+    if (n !== undefined) amounts.push({i, n, digit, article:t === 'a' || t === 'an', unit:UNIT_WORDS[tokens[i + 1]] || ''});
+  });
+  const pick = amounts.find(a => a.unit === 'g' || a.unit === 'kg') || amounts.find(a => a.unit) || amounts.find(a => a.digit) || amounts[0];
+  // A leading count, or another measured amount, is a second amount. "a" is only an article.
+  const others = amounts.filter(a => a !== pick && (a.i === 0 || a.unit));
+  const used = new Set();
+  for (const a of others.concat(pick ? [pick] : [])) { used.add(a.i); if (a.unit) used.add(a.i + 1); }
+  let um = pick ? pick.unit : '', state = '';
   const rest = [];
-  for (const t of tokens) {
-    if (qty === null && /^\d*\.?\d+$/.test(t)) qty = +t;
-    else if (qty === null && NUM_WORDS[t] !== undefined) qty = NUM_WORDS[t];
-    else if (!um && UNIT_WORDS[t]) um = UNIT_WORDS[t];
-    else if (STATE_WORDS[t]) { state = STATE_WORDS[t]; rest.push(t); }
-    else if (!['small','medium','large','some','the','my'].includes(t)) rest.push(t);
-  }
-  return {text:part.trim(), qty, um, state, words:rest.map(singular)};
+  tokens.forEach((t, i) => {
+    if (used.has(i)) return;
+    if (!um && UNIT_WORDS[t]) { um = UNIT_WORDS[t]; return; }
+    if (STATE_WORDS[t]) state = STATE_WORDS[t];
+    rest.push(t);
+  });
+  return {text:part.trim(), qty:pick ? pick.n : null, um, state, clash:!!(pick && pick.unit && others.some(a => !a.article)), words:rest.map(singular)};
 }
 
 // Best food for some words. A food matches when all words of one of its names are present.
@@ -969,7 +993,7 @@ function gramsFor(food, qty, um) {
 }
 
 function mealItem(food, g, extra) {
-  return {foodId:food.id, name:food.name, g:g === null ? null : Math.round(g * 10) / 10, state:food.state, per100:Object.assign({}, food.per100), src:food.src, quality:food.quality, ...(extra || {})};
+  return {foodId:food.id, name:food.name, g:g === null ? null : Math.round(g * 10) / 10, state:food.state, per100:Object.assign({}, food.per100), src:food.src, quality:food.quality, ...(food.partial && food.partial.length ? {partial:food.partial} : {}), ...(extra || {})};
 }
 
 // Whole meal text -> lines to review. Nothing unmatched is ever guessed: it stays without a food.
@@ -984,6 +1008,7 @@ function parseMeal(text, foods) {
     const line = {text:q.text, food, g, um:q.um, qty:q.qty, others:hits.slice(1, 4).map(h => h.food.id)};
     line.estimated = g !== null && q.um !== 'g' && q.um !== 'kg';
     if (g === null) line.ask = 'How many grams?';
+    else if (q.clash) line.ask = `Two amounts given. Used ${q.qty} ${q.um}: check it.`;
     else if (!q.state && hits.some(h => h.food !== food && h.food.state !== food.state && h.score === hits[0].score)) line.ask = `Assumed ${food.state}. Change it if not.`;
     else if (!hits[0].exact) line.ask = 'Check this is the right food.';
     return line;
@@ -1009,6 +1034,11 @@ function dayTotals(meals, day, status) {
   const items = list.flatMap(m => m.items);
   return {...sumItems(items), meals:list, items};
 }
+
+// A planned meal eaten on a past day stays on that day; otherwise it counts now, on the current food day.
+const eatPlanned = (meal, todayDay, now) => meal.day < todayDay ? {...meal, status:'eaten'} : {...meal, status:'eaten', day:todayDay, at:now};
+// "Protein eaten today" typed on a bad day: only the part not already logged is added.
+const quickProtein = (total, logged) => Math.max(0, Math.round((total - logged) * 10) / 10);
 
 // ---------- cost ----------
 
@@ -1045,10 +1075,10 @@ function cheapestProtein(foods, prices, prefs, need, kcalLeft, maxLkr) {
   for (const f of pool) {
     if (p >= need - 0.5) break;
     const rate = lkrPerG(prices[f.id]), max = (prefs[f.id] || {}).maxG || 250;
-    let g = Math.min(max, (need - p) * 100 / f.per100.p);
-    if (kcalLeft !== null) g = Math.min(g, Math.max(0, kcalLeft - kcal) * 100 / f.per100.kcal);
-    if (maxLkr > 0) g = Math.min(g, Math.max(0, maxLkr - lkr) / rate);
-    g = Math.floor(g / 5) * 5 === g ? g : Math.ceil(g / 5) * 5;
+    const limit = Math.min(max, kcalLeft !== null ? Math.max(0, kcalLeft - kcal) * 100 / f.per100.kcal : Infinity, maxLkr > 0 ? Math.max(0, maxLkr - lkr) / rate : Infinity);
+    // Round up to cover the need, but down whenever that would pass a limit.
+    let g = Math.ceil((need - p) * 100 / f.per100.p / 5 - 1e-9) * 5;
+    if (g > limit) g = Math.floor(limit / 5 + 1e-9) * 5;
     if (g < 10) continue;
     picks.push({id:f.id, name:f.name, g, p:f.per100.p * g / 100, kcal:f.per100.kcal * g / 100, lkr:rate * g});
     p += f.per100.p * g / 100; kcal += f.per100.kcal * g / 100; lkr += rate * g;
@@ -1058,14 +1088,16 @@ function cheapestProtein(foods, prices, prefs, need, kcalLeft, maxLkr) {
 
 // Pasted label text (iPhone Live Text) -> per 100 g values. Only what is clearly written is filled in.
 function parseLabel(text) {
-  const t = String(text || '').toLowerCase().replace(/,/g, '.'), out = {};
-  const grab = (k, re, mult) => { const m = t.match(re); if (m) out[k] = +m[1] * (mult || 1); };
+  // "1,046" is a thousand, "8,5" a decimal. "(N x 6.25)" is how protein was measured, not how much there is.
+  const t = String(text || '').toLowerCase().replace(/\b([1-9]\d{0,2}),(\d{3})\b/g, '$1$2').replace(/,/g, '.').replace(/\bn\s*[x×*]\s*\d+(\.\d+)?/g, ' '), out = {};
+  const grab = (k, re, mult, from) => { const m = (from || t).match(re); if (m) out[k] = +m[1] * (mult || 1); };
   grab('kcal', /(\d+(?:\.\d+)?)\s*kcal/);
   if (out.kcal === undefined) grab('kcal', /(\d+(?:\.\d+)?)\s*kj/, 1 / 4.184);
   grab('p', /protein[^0-9]{0,20}(\d+(?:\.\d+)?)/);
   grab('c', /carbohydrates?[^0-9]{0,20}(\d+(?:\.\d+)?)/);
-  grab('f', /(?:total\s+)?fat[^0-9]{0,20}(\d+(?:\.\d+)?)/);
-  grab('sat', /saturate[sd]?[^0-9]{0,20}(\d+(?:\.\d+)?)/);
+  const plainFat = t.replace(/((mono|poly)[\s-]*)?((un)?saturate[sd]?|\btrans)[\s-]*fat(ty acids)?/g, ' ');
+  grab('f', /(?:total\s+)?fat[^0-9]{0,20}(\d+(?:\.\d+)?)/, 1, plainFat);
+  grab('sat', /\bsaturate[sd]?[^0-9]{0,20}(\d+(?:\.\d+)?)/);
   grab('sug', /sugars?[^0-9]{0,20}(\d+(?:\.\d+)?)/);
   grab('fib', /(?:dietary\s+)?fib(?:re|er)[^0-9]{0,20}(\d+(?:\.\d+)?)/);
   grab('na', /sodium[^0-9]{0,20}(\d+(?:\.\d+)?)\s*mg/);
@@ -1130,12 +1162,15 @@ function adaptive(intakeByDay, completeDays, weighs, today) {
 }
 
 // A change of at most 150 kcal toward the goal's weekly rate. Null when nothing should change.
-function adjustTarget(result, goal, currentKcal, kg) {
+// Never suggests less than 1,500 kcal or resting energy (bmr).
+function adjustTarget(result, goal, currentKcal, kg, bmr) {
   if (!result.ready || !(currentKcal > 0)) return null;
   const wantWeekly = {cut:-0.4, recomp:-0.15, maintain:0, gain:0.2}[goal || 'recomp'];
   let delta = round(Math.max(-150, Math.min(150, (wantWeekly - result.weekly) * 7700 / 7)), 25);
   if (result.weekly < -0.01 * kg) delta = 150;       // losing over 1% of body weight a week: eat more
-  return Math.abs(delta) >= 75 ? {kcal:currentKcal + delta, delta, wantWeekly} : null;
+  if (Math.abs(delta) < 75) return null;
+  const kcal = Math.max(currentKcal + delta, Math.ceil(Math.max(1500, bmr || 0) / 25) * 25), change = kcal - currentKcal;
+  return Math.abs(change) >= 75 && change > 0 === delta > 0 ? {kcal, delta:change, wantWeekly} : null;
 }
 
 // ---------- muscles ----------
@@ -1196,8 +1231,35 @@ const DB_ALTS = {
 
 // ---------- progressive overload ----------
 
-// sessions: oldest first, [{start, tech, sets:[{type,w,r,rir}]}]. step: smallest weight jump in kg.
-function progression(sessions, range, step, now, tired) {
+// The smallest jump each kind of equipment usually allows. Anything over 10 kg is a working weight typed in the wrong box.
+const MAX_STEP = 10;
+const normalStep = equip => equip === 'Barbell' ? 2.5 : equip === 'Dumbbell' ? 2 : 5;
+const stepKg = (value, equip) => value > 0 && value <= MAX_STEP ? value : normalStep(equip);
+// A lighter weight: rounded down, and at least one step below. Null when there is nothing lighter.
+const lighter = (kg, share, step) => { const w = Math.min(Math.floor(kg * share / step + 1e-9) * step, kg - step); return w > 0 ? w : null; };
+
+// The rep target of the first routine that holds this exercise. routines are in order of preference.
+function targetFor(exId, routines) {
+  for (const r of routines) {
+    const x = r && r.exercises.find(e => e.exId === exId && parseScheme(e.reps).length);
+    if (x) return x.reps;
+  }
+  return null;
+}
+
+// Puts a suggested weight into the sets it was worked out for: not warm-ups, drop sets or back-off sets.
+function fillWeight(sets, w, target) {
+  const scheme = parseScheme(target), top = scheme.length && scheme[0].kind === 'top' ? scheme[0].n : Infinity;
+  let n = 0;
+  for (const s of sets) {
+    if (s.type === 'w' || s.type === 'd') continue;
+    if (n++ < top && !s.done) s.w = w;
+  }
+}
+
+// sessions: oldest first, [{start, tech, sets:[{type,w,r,rir}]}]. step: smallest weight jump in kg, normal: the usual one.
+function progression(sessions, range, step, now, tired, normal = 2.5) {
+  if (!(step > 0 && step <= MAX_STEP)) step = normal;
   const work = s => s.sets.filter(x => x.type !== 'w' && x.r > 0);
   const list = sessions.filter(s => work(s).length);
   if (!list.length) return {action:'none', why:'Not logged yet.'};
@@ -1206,16 +1268,22 @@ function progression(sessions, range, step, now, tired) {
   const reps = Math.min(...heavy.map(s => s.r)), hi = range && range.hi || 12, lo = range && range.lo || 8;
   const kg = top > 0 ? top : null, note = `Last time: ${kg ? round(kg, 0.25) + ' kg x ' : ''}${heavy.map(s => s.r).join(', ')} (target ${lo}-${hi}).`;
   const gap = Math.floor((now - last.start) / 86400000);
-  if (gap >= 14) return {action:'restart', w:kg ? round(kg * 0.9, step) : null, reps:lo, why:`${gap} days since you did this. Start about 10% lighter. ${note}`};
+  if (gap >= 14) return {action:'restart', w:kg ? lighter(kg, 0.9, step) : null, reps:lo, why:`${gap} days since you did this. Start about 10% lighter. ${note}`};
   if (list.length < 2) return {action:'repeat', w:kg, reps:Math.min(hi, reps + 1), why:`Only one session so far. Repeat it and try one more rep. ${note}`};
   if (last.tech === 'poor') return {action:'technique', w:kg, reps, why:`You marked technique as poor. Keep the weight and fix form first. ${note}`};
   const prev = work(list[list.length - 2]);
   const prevTop = Math.max(...prev.map(s => s.w || 0));
-  if (reps < lo && prev.filter(s => !kg || s.w === prevTop).some(s => s.r < lo)) return {action:'reduce', w:kg ? round(kg * 0.925, step) : null, reps:lo, why:`Below ${lo} reps two sessions running. Take 5 to 10% off. ${note}`};
+  if (reps < lo && prev.filter(s => !kg || s.w === prevTop).some(s => s.r < lo)) return {action:'reduce', w:kg ? lighter(kg, 0.925, step) : null, reps:lo, why:`Below ${lo} reps two sessions running. Take 5 to 10% off. ${note}`};
   const e1 = s => Math.max(...work(s).map(x => (x.w || 1) * (1 + x.r / 30)));
   if (list.length >= 3 && tired) { const a = list.slice(-3); if (e1(a[2]) <= e1(a[0])) return {action:'recover', w:kg, reps, why:`No gain over 3 sessions and you logged short sleep or soreness. Hold and recover. ${note}`}; }
   const effortOk = heavy.every(s => s.rir === undefined || s.rir === null || s.rir >= 1);
-  if (reps >= hi && effortOk) return {action:'increase', w:kg ? round(kg + step, step) : null, reps:kg ? lo : reps + 1, why:kg ? `Every set reached ${hi} reps. Add ${step} kg. ${note}` : `Every set reached ${hi} reps. Add a rep or some load. ${note}`};
+  if (reps >= hi && effortOk) {
+    let up = kg ? round(kg + step, step) : null;
+    // Never more than 10% or one normal step at once, whichever is larger.
+    const most = kg ? Math.max(kg * 0.1, normal) : 0;
+    if (kg && (up - kg > most + 1e-9 || up <= kg)) up = kg + Math.min(step, most);
+    return {action:'increase', w:up, reps:kg ? lo : reps + 1, why:kg ? `Every set reached ${hi} reps. Add ${+(up - kg).toFixed(2)} kg. ${note}` : `Every set reached ${hi} reps. Add a rep or some load. ${note}`};
+  }
   if (reps >= hi) return {action:'hold', w:kg, reps:hi, why:`You reached ${hi} reps but with nothing left (RIR 0). Repeat it first. ${note}`};
   return {action:'reps', w:kg, reps:Math.min(hi, reps + 1), why:`Same weight, aim for more reps. ${note}`};
 }
@@ -1249,7 +1317,9 @@ function periodFacts(data, days) {
   const set = {}; for (const d of days) set[d] = 1;
   const ws = data.workouts.filter(w => set[dayOf(w.start)]);
   const byDay = days.map(d => dayTotals(data.meals, d)).map((t, i) => ({day:days[i], t})).filter(x => x.t.meals.length);
-  const known = (k) => byDay.map(x => x.t.total[k]);
+  // A day with any unknown value is left out of that average: unknown is not zero.
+  const known = k => byDay.filter(x => !x.t.miss[k]).map(x => x.t.total[k]);
+  const kcals = known('kcal'), proteins = known('p');
   const sleepByDay = {}; for (const s of data.sleeps) if (set[s.day]) sleepByDay[s.day] = (sleepByDay[s.day] || 0) + (s.end - s.start) / 3600000;
   const waterByDay = {}; for (const w of data.waters) if (set[w.day]) waterByDay[w.day] = (waterByDay[w.day] || 0) + w.ml;
   const suppDays = {}; for (const s of data.supps) if (set[s.day]) suppDays[s.day] = 1;
@@ -1263,8 +1333,8 @@ function periodFacts(data, days) {
     sets:ws.reduce((a, w) => a + w.exercises.reduce((b, x) => b + x.sets.filter(s => s.type !== 'w').length, 0), 0),
     volume:ws.reduce((a, w) => a + w.exercises.reduce((b, x) => b + x.sets.reduce((c, s) => c + (s.type !== 'w' && s.w > 0 && s.r > 0 ? s.w * s.r : 0), 0), 0), 0),
     foodDays:byDay.length,
-    kcal:avgOf(known('kcal')), protein:avgOf(known('p')),
-    proteinHits:data.targets.p > 0 ? byDay.filter(x => x.t.total.p >= data.targets.p * 0.95).length : null,
+    kcal:avgOf(kcals), kcalDays:kcals.length, protein:avgOf(proteins), proteinDays:proteins.length,
+    proteinHits:data.targets.p > 0 ? proteins.filter(p => p >= data.targets.p * 0.95).length : null,
     sleep:avgOf(Object.values(sleepByDay)), sleepDays:Object.keys(sleepByDay).length,
     water:avgOf(Object.values(waterByDay)), waterDays:Object.keys(waterByDay).length,
     suppDays:Object.keys(suppDays).length,
@@ -1284,14 +1354,14 @@ function review(cur, prev, targets, goal, plateaus) {
   };
   cmp('Workouts', cur.workouts, prev.workouts, v => String(v), 1, true);
   cmp('Working sets', cur.sets, prev.sets, v => String(Math.round(v)), 4, true);
-  if (cur.foodDays >= 3 && prev.foodDays >= 3) cmp('Average protein', cur.protein, prev.protein, v => Math.round(v) + ' g', 8, true);
+  if (cur.proteinDays >= 3 && prev.proteinDays >= 3) cmp('Average protein', cur.protein, prev.protein, v => Math.round(v) + ' g', 8, true);
   if (cur.sleepDays >= 3 && prev.sleepDays >= 3) cmp('Average sleep', cur.sleep, prev.sleep, v => v.toFixed(1) + ' h', 0.4, true);
   if (cur.stepDays >= 3 && prev.stepDays >= 3) cmp('Average steps', cur.steps, prev.steps, v => Math.round(v).toLocaleString(), 500, true);
 
   const planned = Math.round((goal || 4) * cur.n / 7);
   if (cur.sleepDays >= 3 && cur.sleep < 6) actions.push({why:`Sleep averaged ${cur.sleep.toFixed(1)} h. This is the likeliest limit on progress.`, do:'Protect a longer sleep block before adding any training.'});
   if (cur.workouts < planned) actions.push({why:`${cur.workouts} of ${planned} planned workouts.`, do:'Book the missed sessions first. A short session counts.'});
-  if (cur.foodDays >= 3 && targets.p > 0 && cur.protein < targets.p * 0.9) actions.push({why:`Protein averaged ${Math.round(cur.protein)} g against ${targets.p} g.`, do:'Add one protein food you can afford to a daily meal (see Food, cheapest protein).'});
+  if (cur.proteinDays >= 3 && targets.p > 0 && cur.protein < targets.p * 0.9) actions.push({why:`Protein averaged ${Math.round(cur.protein)} g against ${targets.p} g.`, do:'Add one protein food you can afford to a daily meal (see Food, cheapest protein).'});
   if (cur.foodDays < cur.n * 0.7) actions.push({why:`Food was logged on ${cur.foodDays} of ${cur.n} days.`, do:'Save your usual meals and log them in two taps.'});
   if (cur.stepDays >= 3 && targets.steps > 0 && cur.steps < targets.steps * 0.8) actions.push({why:`Steps averaged ${Math.round(cur.steps).toLocaleString()} against ${targets.steps.toLocaleString()}.`, do:'Add a short walk after waking.'});
   if (plateaus && plateaus.length) actions.push({why:`No strength gain lately on ${plateaus.slice(0, 2).join(' and ')}.`, do:'Keep the weight, add a rep per set, and reassess in 2 weeks.'});
@@ -2017,8 +2087,11 @@ function render() {
   drawCharts($('#view'));
   tick();
 }
+// A sync must not redraw a page with something typed on it: that empties the box and drops the keyboard.
+document.addEventListener('input', e => { if (e.target.closest('#view')) e.target.dataset.dirty = '1'; });
+const typing = () => { const v = $('#view'), ae = document.activeElement; return !!v.querySelector('[data-dirty]') || (v.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)); };
 function refreshAll() {
-  render();
+  if (!typing()) render();
   const ae = document.activeElement;
   if (!($('#sheet').contains(ae) && ae.tagName !== 'BUTTON')) renderSheet();
   L.forEach(l => { if (!l.st.form) l.rerender(); });
@@ -3059,6 +3132,12 @@ async function exportPdf(btn, list, o, filename) {
 }
 
 /* ---------------- events ---------------- */
+function liveEx(i, exId) {
+  const x = S.active && S.active.exercises[i];
+  if (x && x.exId === exId) return x;
+  toast('This workout changed. Open the menu again.'); return null;
+}
+const onEx = (i, exId, fn) => () => { const x = liveEx(i, exId); if (!x) return; fn(x, S.active); Store.saveProfile(); renderSheet(); };
 const ACT = {
   nav:el => { location.hash = el.dataset.v; },
   closeLayer:() => popLayer(false),
@@ -3098,21 +3177,25 @@ const ACT = {
   usePrev:el => { const i = +el.dataset.ei, j = +el.dataset.si, ex = S.active.exercises[i], p = prevSets(ex.exId)[j]; if (!p) return; for (const c of COLS[exById(ex.exId).type]) ex.sets[j][c.k] = p[c.k] ?? null; Store.saveProfile(); renderSheet(); },
   toggleSet:el => { unlockAudio(); toggleSet(+el.dataset.ei, +el.dataset.si); },
   setMenu:el => { const i = +el.dataset.ei, j = +el.dataset.si, ex = S.active.exercises[i], s = ex.sets[j];
-    const setT = t => () => { s.type = t; Store.saveProfile(); renderSheet(); };
+    const onSet = fn => onEx(i, ex.exId, x => { if (x.sets[j]) fn(x.sets[j], x); });
+    const setT = t => onSet(set => { set.type = t; });
     showMenu(el, [{label:'Normal set', on:s.type === 'n', fn:setT('n')}, {label:'Warm-up', on:s.type === 'w', fn:setT('w')}, {label:'Drop set', on:s.type === 'd', fn:setT('d')}, {label:'To failure', on:s.type === 'f', fn:setT('f')},
-      ...[0, 1, 2, 3].map(n => ({label:`${n === 3 ? '3 or more' : n} reps left in the tank`, on:s.rir === n, fn:() => { s.rir = s.rir === n ? null : n; Store.saveProfile(); renderSheet(); }})),
-      {label:'Delete set', danger:true, fn:() => { ex.sets.splice(j, 1); Store.saveProfile(); renderSheet(); }}]); },
+      ...[0, 1, 2, 3].map(n => ({label:`${n === 3 ? '3 or more' : n} reps left in the tank`, on:s.rir === n, fn:onSet(set => { set.rir = set.rir === n ? null : n; })})),
+      {label:'Delete set', danger:true, fn:onSet((set, x) => { x.sets.splice(j, 1); })}]); },
   exMenu:el => { const i = +el.dataset.ei, a = S.active, ex = a.exercises[i], n = a.exercises.length;
-    const mv = d => () => { [a.exercises[i], a.exercises[i + d]] = [a.exercises[i + d], a.exercises[i]]; tidyGroups(a.exercises); Store.saveProfile(); renderSheet(); };
-    const items = [{label:'How to do it and history', fn:() => openExDetail(ex.exId)}, {label:ex.note != null ? 'Remove note' : 'Add note', fn:() => { ex.note = ex.note != null ? null : ''; Store.saveProfile(); renderSheet(); if (ex.note === '') setTimeout(() => { const t = $(`#sheet .exnote[data-ei="${i}"]`); if (t) t.focus(); }, 20); }},
+    const change = fn => onEx(i, ex.exId, fn);
+    const mv = d => change((x, w) => { [w.exercises[i], w.exercises[i + d]] = [w.exercises[i + d], w.exercises[i]]; tidyGroups(w.exercises); });
+    const note = change(x => { x.note = x.note != null ? null : ''; });
+    const items = [{label:'How to do it and history', fn:() => openExDetail(ex.exId)}, {label:ex.note != null ? 'Remove note' : 'Add note', fn:() => { note(); setTimeout(() => { const t = $(`#sheet .exnote[data-ei="${i}"]`); if (t && !t.value) t.focus(); }, 20); }},
       {label:'Rest timer', fn:() => openRestPicker(i)},
-      {label:ex.tech === 'poor' ? 'Technique was fine' : 'Technique felt poor', fn:() => { ex.tech = ex.tech === 'poor' ? null : 'poor'; Store.saveProfile(); renderSheet(); }}];
+      {label:ex.tech === 'poor' ? 'Technique was fine' : 'Technique felt poor', fn:change(x => { x.tech = x.tech === 'poor' ? null : 'poor'; })}];
     if (i > 0) items.push({label:'Move up', fn:mv(-1)}); if (i < n - 1) items.push({label:'Move down', fn:mv(1)});
-    if (ex.sg) items.push({label:'Take out of superset', fn:() => { ex.sg = null; tidyGroups(a.exercises); Store.saveProfile(); renderSheet(); }});
-    items.push({label:'Remove exercise', danger:true, fn:() => { a.exercises.splice(i, 1); tidyGroups(a.exercises); Store.saveProfile(); renderSheet(); }});
+    if (ex.sg) items.push({label:'Take out of superset', fn:change((x, w) => { x.sg = null; tidyGroups(w.exercises); })});
+    items.push({label:'Remove exercise', danger:true, fn:change((x, w) => { w.exercises.splice(i, 1); tidyGroups(w.exercises); })});
     showMenu(el, items); },
-  swapEx:el => { const i = +el.dataset.ei, ex = S.active.exercises[i], e = exById(ex.exId);
-    openPicker(ids => { if (!ids[0] || ids[0] === ex.exId) return; ex.exId = ids[0]; ex.note = null; ex.sets.forEach(s => { s.w = s.r = s.t = s.d = null; s.done = false; });
+  swapEx:el => { const i = +el.dataset.ei, was = S.active.exercises[i].exId, e = exById(was);
+    openPicker(ids => { if (!ids[0] || ids[0] === was) return; const ex = liveEx(i, was); if (!ex) return;
+      ex.exId = ids[0]; ex.note = null; ex.sets.forEach(s => { s.w = s.r = s.t = s.d = null; s.done = false; });
       Store.saveProfile(); renderSheet(); toast(`Swapped to ${exById(ids[0]).name}.`); }, {single:true, title:`Swap ${e.name}`, similar:e.muscle, current:e.id}); },
   linkNext:el => { linkNext(S.active.exercises, +el.dataset.ei); Store.saveProfile(); renderSheet(); },
   unlinkNext:el => { unlinkNext(S.active.exercises, +el.dataset.ei); Store.saveProfile(); renderSheet(); },
@@ -3250,7 +3333,7 @@ Store.init().then(() => {
 });
 
 /* ---------------- food, daily logs, body, reviews (screens) ---------------- */
-const APP_VERSION = '2.2.2', APP_DATE = '1 Jan 2027';
+const APP_VERSION = '2.2.3', APP_DATE = '1 Jan 2027';
 Object.assign(I, {
   dumb:'<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>',
   food:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 4-3 7 0 2 1 3 3 3v8"/>',
@@ -3422,7 +3505,7 @@ function vFood() {
 }
 
 /* ---------- meal builder ---------- */
-const lineFromItem = i => ({food:{id:i.foodId, name:i.name, per100:i.per100, state:i.state, src:i.src, quality:i.quality, portions:(foodById(i.foodId) || {}).portions || {}}, g:i.g, um:i.um, qty:i.qty});
+const lineFromItem = i => ({food:{id:i.foodId, name:i.name, per100:i.per100, state:i.state, src:i.src, quality:i.quality, partial:i.partial, portions:(foodById(i.foodId) || {}).portions || {}}, g:i.g, um:i.um, qty:i.qty});
 function openMeal(opts = {}) {
   const at = opts.at || Date.now();
   pushLayer(mealLayer, {cls:'wide', st:{form:true, id:opts.id || 'm-' + uid(), at, day:opts.day || foodView || foodDay(), slot:opts.slot || slotFor(at), status:opts.status || '', name:opts.name || '', lines:opts.lines || []}});
@@ -3439,7 +3522,7 @@ function mealSummary(st) {
   return `<table class="sum"><thead><tr><th></th><th>So far</th><th>This</th><th>After</th><th>Left</th><th></th></tr></thead><tbody>
     ${row('Calories', 'kcal', 'kcal')}${row('Protein', 'p', 'g')}${row('Carbs', 'c', 'g')}${row('Fat', 'f', 'g')}</tbody></table>
     ${items.length ? `<p class="small muted">${cost.unpriced < items.length ? `Meal cost about ${rs(cost.lkr)}${cost.unpriced ? `, ${cost.unpriced} item(s) without a price` : ''}` : 'No prices set for these foods'}${missing ? ` · ${missing} line(s) still need a food or grams` : ''}</p>
-    <details><summary>More nutrients</summary><p class="small">${extra.map(([lab, k, u]) => `${lab} ${t.miss[k] === items.length ? 'unknown' : `${t.miss[k] ? '≥ ' : ''}${n1(t.total[k])} ${u}`}`).join(' · ')}</p></details>` : ''}`;
+    <details><summary>More nutrients</summary><p class="small">${extra.map(([lab, k, u]) => `${lab} ${t.miss[k] === items.length && !t.total[k] ? 'unknown' : `${t.miss[k] ? '≥ ' : ''}${n1(t.total[k])} ${u}`}`).join(' · ')}</p></details>` : ''}`;
 }
 const lineNumbers = x => x.food && x.g > 0 ? `${n0((x.food.per100.kcal || 0) * x.g / 100)} kcal · P ${n1((x.food.per100.p || 0) * x.g / 100)} · C ${n1((x.food.per100.c || 0) * x.g / 100)} · F ${n1((x.food.per100.f || 0) * x.g / 100)}` : '';
 function mealLayer(l) {
@@ -3536,8 +3619,8 @@ function openNewFood() {
     <input type="hidden" name="quality" value="Manufacturer label">`, 'food');
 }
 function openRecipes() {
-  pushLayer(() => `${head('Recipes')}${Store.of('recipe').map(r => { const f = recipeFood(r), g = f.portions.serving, items = [{g, per100:f.per100}], t = sumItems(items); return `<div class="card stack"><b>${esc(r.name)}</b>
-      <span class="small">${Math.round(g)} g serving: ${n0(t.total.kcal)} kcal · ${n1(t.total.p)} g protein${r.lkr > 0 ? ` · ${rs(r.lkr * g / r.cookedG)}` : ''}</span>
+  pushLayer(() => `${head('Recipes')}${Store.of('recipe').map(r => { const f = recipeFood(r), g = f.portions.serving, items = [{g, per100:f.per100, partial:f.partial}], t = sumItems(items); return `<div class="card stack"><b>${esc(r.name)}</b>
+      <span class="small">${Math.round(g)} g serving: ${atLeast(t, 'kcal')} kcal · ${t.miss.p ? '≥ ' : ''}${n1(t.total.p)} g protein${r.lkr > 0 ? ` · ${rs(r.lkr * g / r.cookedG)}` : ''}</span>
       <span class="small muted">Per 100 g: ${n0(f.per100.kcal || 0)} kcal · ${n1(f.per100.p)} g protein · version ${r.ver || 1}</span>
       <div class="row"><button class="btn primary sm" data-act="logRecipe" data-id="${r.id}">Log a serving</button><button class="btn sm" data-act="editRecipe" data-id="${r.id}">Edit</button><button class="btn sm" data-act="copyRecipe" data-id="${r.id}">Duplicate</button><button class="btn ghost danger sm" data-act="delRecipe" data-id="${r.id}">Delete</button></div></div>`; }).join('') || '<p class="muted">No recipes yet. Weigh what goes in the pot, then weigh the cooked result.</p>'}
     <button class="btn primary wide" data-act="editRecipe">New recipe</button>`, {cls:'wide'});
@@ -3556,8 +3639,8 @@ function openRecipeEditor(r) {
 }
 function recipeSummary(st) {
   const items = lineItems(st.lines); if (!items.length || !(st.cookedG > 0)) return '<p class="small muted">Add ingredients and the cooked weight to see the values.</p>';
-  const per100 = recipePer100(items, st.cookedG), g = st.cookedG / (st.servings > 0 ? st.servings : 1), t = sumItems([{g, per100}]);
-  return `<p>One serving (${Math.round(g)} g): <b>${n0(t.total.kcal)} kcal, ${n1(t.total.p)} g protein</b>, ${n1(t.total.c)} g carbs, ${n1(t.total.f)} g fat${st.lkr > 0 ? `, ${rs(st.lkr * g / st.cookedG)}` : ''}.</p><p class="small muted">Per 100 g: ${n0(per100.kcal || 0)} kcal, ${n1(per100.p)} g protein.</p>`;
+  const per100 = recipePer100(items, st.cookedG), g = st.cookedG / (st.servings > 0 ? st.servings : 1), t = sumItems([{g, per100, partial:recipeGaps(items)}]);
+  return `<p>One serving (${Math.round(g)} g): <b>${atLeast(t, 'kcal')} kcal, ${t.miss.p ? '≥ ' : ''}${n1(t.total.p)} g protein</b>, ${n1(t.total.c)} g carbs, ${n1(t.total.f)} g fat${st.lkr > 0 ? `, ${rs(st.lkr * g / st.cookedG)}` : ''}.</p><p class="small muted">Per 100 g: ${n0(per100.kcal || 0)} kcal, ${n1(per100.p)} g protein.</p>`;
 }
 function openProtein() {
   pushLayer(l => {
@@ -3669,7 +3752,7 @@ function vSetup() {
   const intake = {}, complete = {};
   for (const c of Store.of('check')) if (c.complete) complete[c.day] = true;
   for (const d of Object.keys(complete)) { const t = dayTotals(meals(), d); if (!t.miss.kcal) intake[d] = t.total.kcal; }
-  const ad = adaptive(intake, complete, weighs(), today()), change = adjustTarget(ad, p.goal, p.kcal, kg || 70);
+  const ad = adaptive(intake, complete, weighs(), today()), change = adjustTarget(ad, p.goal, p.kcal, kg || 70, sug.bmr);
   const recent = p.changed && Date.now() - p.changed < 14 * DAY;
   return `<h1>Targets and profile</h1>
   <form data-form="profile" class="card stack"><h2>About you</h2>
@@ -3680,7 +3763,8 @@ function vSetup() {
     ${pick('Food day starts at', 'dayStart', p.dayStart, [[0,'Midnight'],[4,'4 am'],[10,'10 am'],[12,'12 noon'],[14,'2 pm'],[16,'4 pm']])}
     ${numField('Weekly workouts', 'weekly', S.settings.goal)}${numField('Step target', 'steps', p.steps)}${numField('Water target (ml)', 'waterMl', p.waterMl)}${numField('Your bottle (ml)', 'bottleMl', p.bottleMl)}${numField('Food budget per month (Rs)', 'budget', p.budget)}
     ${pick('Appearance', 'theme', p.theme, [['','Match iPhone'],['dark','Dark'],['light','Light']])}
-    ${numField('Barbell step (kg)', 'incBar', p.incBar)}${numField('Dumbbell step (kg, each)', 'incDb', p.incDb)}${numField('Machine or cable step (kg)', 'incStack', p.incStack)}</div>
+    ${numField('Smallest weight jump, barbell (kg)', 'incBar', stepKg(p.incBar, 'Barbell'), 'placeholder="2.5"')}${numField('Smallest weight jump, dumbbell (kg, each)', 'incDb', stepKg(p.incDb, 'Dumbbell'), 'placeholder="2"')}${numField('Smallest weight jump, machine or cable (kg)', 'incStack', stepKg(p.incStack, 'Machine'), 'placeholder="5"')}</div>
+    <p class="small muted">The smallest amount you can add, for example 2.5. Not the weight you lift.</p>
     <fieldset class="checks"><legend>Equipment your gym does NOT have</legend>${EQUIP.filter(e => e !== 'Bodyweight' && e !== 'Other').map(e => `<label class="check"><input type="checkbox" name="miss_${e}" ${p.gymMissing.includes(e) ? 'checked' : ''}> ${e}</label>`).join('')}</fieldset>
     <button class="btn primary" type="submit">Save profile</button></form>
   <form data-form="targets" class="card stack"><h2>Daily targets</h2>
@@ -3695,7 +3779,7 @@ function vSetup() {
   <section class="card stack"><h2>From your own records</h2>
     ${ad.ready ? `<p>Average intake ${n0(ad.intake)} kcal; weight ${ad.weekly >= 0 ? '+' : ''}${ad.weekly.toFixed(2)} kg a week. Maintenance is about <b>${n0(ad.maintenance)} kcal</b> (${n0(ad.low)} to ${n0(ad.high)}).</p>
       <p class="small muted">Based on ${ad.days} complete days and ${ad.weighs} weigh-ins. Water, salt, carbs, creatine and uneven weighing all blur this. Exercise calories are already inside it: never add them back.</p>
-      ${change && !recent ? `<p>Suggested change: ${change.delta > 0 ? '+' : ''}${change.delta} kcal, to ${n0(change.kcal)}.</p><button class="btn" data-act="useAdaptive" data-kcal="${change.kcal}">Change my target</button>` : `<p class="small">${recent ? 'Targets changed under 14 days ago. Wait before changing again.' : 'No change needed.'}</p>`}`
+      ${change && !recent ? `<p>Suggested change: ${change.delta > 0 ? '+' : ''}${change.delta} kcal, to ${n0(change.kcal)}.</p><button class="btn" data-act="useAdaptive" data-kcal="${change.kcal}">Change my target</button>` : `<p class="small">${recent ? 'Targets changed under 14 days ago. Wait before changing again.' : 'No change suggested.'}</p>`}`
       : `<p class="muted">Not enough data: ${ad.days} of 15 complete food days, ${ad.weighs} of 9 weigh-ins covering ${ad.span} of 14 days. Tap "Mark day complete" on days you logged everything.</p>`}</section>`;
 }
 
@@ -3707,17 +3791,23 @@ function tiredNow() {
   const last = daysBack(today(), 7), slept = last.map(sleepOn).filter(h => h > 0);
   return (slept.length >= 3 && avgOf(slept) < 6) || last.slice(0, 3).some(d => checkOn(d).sore >= 4);
 }
+// The running workout's routine first, then the next one, then the ones used lately, then the rest.
+function routineTarget(exId) {
+  const all = S.routines.concat(STARTERS), byId = id => id && all.find(r => r.id === id);
+  return targetFor(exId, [S.active && byId(S.active.routineId), nextRoutine(), ...S.workouts.map(w => byId(w.routineId)), ...S.routines]);
+}
+const stepProp = e => e.equip === 'Barbell' ? 'incBar' : e.equip === 'Dumbbell' ? 'incDb' : 'incStack';
+// No rep target, no advice: a guessed range would contradict the programme.
 function adviceFor(e, target) {
   if (e.type !== 'wr' && e.type !== 'r') return null;
+  const range = parseScheme(target || routineTarget(e.id), 3)[0]; if (!range) return null;
   const sessions = sessionsFor(e.id, earlier()); if (!sessions.length) return null;
-  const p = prof(), step = e.equip === 'Barbell' ? p.incBar : e.equip === 'Dumbbell' ? p.incDb : p.incStack;
-  return progression(sessions, parseScheme(target, 3)[0], step || 2.5, Date.now(), tiredNow());
+  return progression(sessions, range, stepKg(prof()[stepProp(e)], e.equip), Date.now(), tiredNow(), normalStep(e.equip));
 }
 const adviceText = a => `${a.w ? wU(a.w) + ' × ' : ''}${a.reps} reps`;
 function adviceLine(ex, i, e) {
   if (S.active.editOf) return '';
-  const target = ex.target || ((S.routines.find(r => r.id === S.active.routineId) || {exercises:[]}).exercises.find(x => x.exId === ex.exId) || {}).reps;
-  const a = adviceFor(e, target); if (!a) return '';
+  const a = adviceFor(e, ex.target); if (!a) return '';
   return `<details class="advice"><summary>Suggested: <b>${adviceText(a)}</b></summary><p class="small">${esc(a.why)}</p>${a.w ? `<button class="btn sm" data-act="useAdvice" data-ei="${i}" data-w="${a.w}">Fill the weight</button>` : ''}</details>`;
 }
 function altRow(current) {
@@ -3728,7 +3818,8 @@ function altRow(current) {
   return `<div class="banner"><p><b>Dumbbell option: ${esc(exById(alt[0]).name)}.</b> ${esc(alt[1])} Its weights are tracked separately.</p><button class="btn sm" data-act="pickToggle" data-ex="${alt[0]}">Use it</button></div>`;
 }
 function exerciseCoach(e, sessionsRaw) {
-  const sessions = sessionsFor(e.id, shown()), a = adviceFor(e), pl = plateau(sessions), [prim, sec] = musclesOf(e), alt = DB_ALTS[e.id];
+  const running = S.active && S.active.exercises.find(x => x.exId === e.id);
+  const sessions = sessionsFor(e.id, shown()), a = adviceFor(e, running && running.target), pl = plateau(sessions), [prim, sec] = musclesOf(e), alt = DB_ALTS[e.id];
   return `<div class="stack">
     ${prim.length ? `<p class="small">Works: <b>${prim.map(i => GROUPS[i]).join(', ')}</b>${sec.length ? `; helps: ${sec.map(i => GROUPS[i]).join(', ')}` : ''}</p>` : ''}
     ${cueBlock(e)}${loadPicker(e)}
@@ -3766,7 +3857,7 @@ function vReview() {
   return `<h1>Review</h1><div class="seg">${[[7,'Week'],[30,'Month']].map(([n, t]) => `<button class="${reviewDays === n ? 'on' : ''}" data-act="reviewDays" data-n="${n}">${t}</button>`).join('')}</div>
   <section class="card stack"><h2>Last ${reviewDays} days</h2><table class="sum facts"><tbody>
     ${fact('Workouts', `${cur.workouts} of ${Math.round(S.settings.goal * reviewDays / 7)} planned`)}${fact('Time training', Math.round(cur.minutes) + ' min')}${fact('Working sets', cur.sets)}${fact('Volume', fmtVol(cur.volume))}${fact('New records', prs)}
-    ${fact('Calories', of(cur.kcal, cur.foodDays, n0))}${fact('Protein', of(cur.protein, cur.foodDays, v => n0(v) + ' g'))}${fact('Protein target hit', cur.proteinHits === null ? 'no target' : `${cur.proteinHits} of ${cur.foodDays} logged days`)}
+    ${fact('Calories', of(cur.kcal, cur.kcalDays, n0))}${fact('Protein', of(cur.protein, cur.proteinDays, v => n0(v) + ' g'))}${fact('Protein target hit', cur.proteinHits === null ? 'no target' : `${cur.proteinHits} of ${cur.proteinDays} logged days`)}
     ${fact('Steps', of(cur.steps, cur.stepDays, n0))}${fact('Sleep', of(cur.sleep, cur.sleepDays, v => v.toFixed(1) + ' h'))}${fact('Water', of(cur.water, cur.waterDays, v => (v / 1000).toFixed(1) + ' L'))}${fact('Supplement days', `${cur.suppDays} of ${reviewDays}`)}
     ${fact('Weight change', cur.weightChange === null ? 'not enough data' : (cur.weightChange > 0 ? '+' : '') + dispW(cur.weightChange) + ' ' + U())}${fact('Food eaten, value', cur.items > cur.unpriced ? rs(cur.spend) + (cur.unpriced ? ` (${cur.unpriced} unpriced)` : '') : 'no prices')}
     ${fact('Days with food logged', `${cur.foodDays} of ${reviewDays}`)}</tbody></table></section>
@@ -3814,7 +3905,8 @@ Object.assign(ACT, {
     if (await Store.put('meal', id, {id, day:foodView || foodDay(), at, slot:slotFor(at), status:'eaten', name:m.name, items:clone(m.items)})) { while (L.length) popLayer(); render(); toastUndo(`Logged ${m.name}`, () => Store.put('meal', id, null)); } },
   editMeal:el => { const m = meals().find(x => x.id === el.dataset.id); if (m) openMeal({id:m.id, day:m.day, at:m.at, slot:m.slot, status:m.status, name:m.name, lines:m.items.map(lineFromItem)}); },
   eatMeal:async el => { const m = meals().find(x => x.id === el.dataset.id); if (!m || m.status === 'eaten') return; const back = putBack('meal', m.id);
-    if (await Store.put('meal', m.id, {...m, status:'eaten', at:Date.now(), day:foodDay()})) { foodView = null; render(); toastUndo('Meal logged', back); } },
+    const next = eatPlanned(m, foodDay(), Date.now());
+    if (await Store.put('meal', m.id, next)) { foodView = next.day === foodDay() ? null : next.day; render(); toastUndo(next.day === foodDay() ? 'Meal logged' : `Logged on ${dayName(next.day)}`, back); } },
   mealMenu:el => { const m = meals().find(x => x.id === el.dataset.id); if (!m) return;
     showMenu(el, [{label:'Edit', fn:() => ACT.editMeal(el)}, {label:'Log again today', fn:() => openMeal({day:foodDay(), name:m.name, lines:m.items.map(lineFromItem)})},
       {label:'Save as usual', fn:async () => { if (await Store.put('saved', 'sv-' + uid(), {name:m.name, items:m.items})) toast('Saved to usual meals.'); }},
@@ -3878,7 +3970,7 @@ Object.assign(ACT, {
   goals:() => sheetForm('Measurement goals (cm)', TAPE.map(([k, t]) => numField(t, 'goal_' + k, prof()['goal_' + k])).join(''), 'goals'),
   useSuggest:async () => { const p = prof(), s = suggestTargets(p, latestKg(), ageOn(p.born, today())); if (s.missing) return; await saveProf({kcal:s.kcal, p:s.p, c:s.c, f:s.f, changed:Date.now()}); render(); toast('Targets set.'); },
   useAdaptive:async el => { const p = prof(), kcal = +el.dataset.kcal; await saveProf({kcal, c:Math.max(0, Math.round((kcal - 4 * (p.p || 0) - 9 * (p.f || 0)) / 4)), changed:Date.now()}); render(); toast('Target changed.'); },
-  useAdvice:el => { const ex = S.active.exercises[+el.dataset.ei], w = +el.dataset.w; for (const s of ex.sets) if (!s.done && s.type !== 'w') s.w = w; Store.saveProfile(); renderSheet(); toast('Weight filled. Reps stay yours to enter.'); },
+  useAdvice:el => { const ex = S.active.exercises[+el.dataset.ei], w = +el.dataset.w; fillWeight(ex.sets, w, ex.target || routineTarget(ex.exId)); Store.saveProfile(); renderSheet(); toast('Weight filled. Reps stay yours to enter.'); },
   reviewDays:el => { reviewDays = +el.dataset.n; render(); }
 });
 // "2026-12-31T08:00" in Sri Lanka time, for date-and-time boxes.
@@ -3906,8 +3998,9 @@ const FORMS = {
     const ok = await Store.put('food', id, {id, name, state:d.state, per100, portions:serving > 0 ? {serving} : {}, aliases:[name.toLowerCase()], src:d.barcode ? 'Barcode ' + d.barcode.replace(/\D/g, '') : 'Label typed by me', quality:d.quality});
     if (!ok) return; done('Food added'); const under = top(); if (under && under.st.onPick) under.rerender(); },
   profile:async f => { const d = formData(f);
+    if (['incBar', 'incDb', 'incStack'].some(k => num(d[k]) > MAX_STEP)) { toast(`A weight jump is at most ${MAX_STEP} kg. Enter the smallest amount you can add, not the weight you lift.`); return; }
     const changes = {name:d.name.trim(), born:d.born, heightCm:num(d.heightCm), sex:d.sex, activity:+d.activity, goal:d.goal, dayStart:+d.dayStart, steps:num(d.steps) || 8000, waterMl:num(d.waterMl) || 2500,
-      bottleMl:num(d.bottleMl) || 500, budget:num(d.budget), theme:d.theme, incBar:num(d.incBar) || 2.5, incDb:num(d.incDb) || 2, incStack:num(d.incStack) || 5, gymMissing:EQUIP.filter(e => d['miss_' + e])};
+      bottleMl:num(d.bottleMl) || 500, budget:num(d.budget), theme:d.theme, incBar:stepKg(num(d.incBar), 'Barbell'), incDb:stepKg(num(d.incDb), 'Dumbbell'), incStack:stepKg(num(d.incStack), 'Machine'), gymMissing:EQUIP.filter(e => d['miss_' + e])};
     const weekly = num(d.weekly); if (weekly >= 1 && weekly <= 14) { S.settings.goal = Math.round(weekly); Store.saveProfile(); }
     await saveProf(changes); render(); toast('Profile saved'); },
   targets:async f => { const d = formData(f), v = {kcal:num(d.kcal), p:num(d.p), c:num(d.c), f:num(d.f)};
@@ -4078,20 +4171,21 @@ Object.assign(ACT, {
 
 /* ---------- minimum day ---------- */
 ACT.minimumDay = () => sheetForm('Minimum day',
-  '<p class="small muted">For a bad day: fill in what you can, leave the rest empty.</p>' + numField(`Weight (${U()})`, 'kg', '') + numField('Protein eaten, rough grams', 'protein', '') +
+  '<p class="small muted">For a bad day: fill in what you can, leave the rest empty.</p>' + numField(`Weight (${U()})`, 'kg', '') + numField('Protein eaten today in total, rough grams', 'protein', '') +
   pick('Trained today?', 'trained', '', [['','Skip'],['yes','Yes'],['no','No']]), 'minimum');
 FORMS.minimum = async f => {
   const d = formData(f), kg = num(d.kg), protein = num(d.protein);
   if (!kg && protein === null && !d.trained) { toast('Fill in at least one.'); return; }
   if (kg) { const date = Date.now(); S.body = S.body.filter(b => dayOf(b.date) !== dayOf(date)); S.body.push({id:uid(), date, w:toKg(kg)}); Store.saveProfile(); }
   const day = foodDay(), at = Date.now();
-  if (protein > 0) {
-    const id = 'm-' + uid(), per100 = {}; for (const k of NUTS) per100[k] = null; per100.p = protein;
+  const add = protein > 0 ? quickProtein(protein, dayTotals(meals(), day).total.p) : 0;
+  if (add > 0) {
+    const id = 'm-' + uid(), per100 = {}; for (const k of NUTS) per100[k] = null; per100.p = add;
     if (!await Store.put('meal', id, {id, day, at, slot:slotFor(at), status:'eaten', name:'Protein, quick entry',
       items:[{foodId:'quick-protein', name:'Protein, quick entry', g:100, state:'as sold', per100, src:'Rough total typed by me', quality:'Estimated portion'}]})) return;
   }
   if (d.trained) { const c = checkOn(day); await Store.put('check', c.id, {...c, trained:d.trained}); }
-  done('Saved. Calories stay unknown for this day.');
+  done(add > 0 ? 'Saved. Calories stay unknown for this day.' : protein > 0 ? 'Saved. That protein is already logged.' : 'Saved.');
 };
 
 /* ---------- Finance OS food totals: read from the Sheet, shown beside eaten cost, never added to it ---------- */
